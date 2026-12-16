@@ -58,9 +58,17 @@ export const QUARTER_WEEKS = 13;
  * track of the quarter diagram, so confirm with product before changing it.
  */
 export const PL_WEEKS = 2;
-/** The plan runs two weeks, and "Did it work?" reads three weeks on. */
+/**
+ * The plan runs two weeks. The early signal reads when it ends (day 14) and
+ * the verdict a week later (day 21), so on the quarter: flagged in week 2,
+ * plan in weeks 3 and 4, early signal at the end of week 4, verdict in week 5.
+ */
 export const PLAN_WEEKS = 2;
 export const VERDICT_WEEKS = 3;
+export const EARLY_WEEK = PL_WEEKS + PLAN_WEEKS;
+export const VERDICT_WEEK = PL_WEEKS + VERDICT_WEEKS;
+/** How the measuring works, in one sentence, wherever the page, email or summary says it. */
+export const MEASURE_SAY = "Look for an early signal when the two weeks end, and the verdict a week after that.";
 
 /* ── The questions ─────────────────────────────────────── */
 
@@ -113,8 +121,11 @@ type StallContent = {
   todayStep: string;
   question: string;
   rising: string;
-  did: { label: string; from: string; to: string; sub: string };
-  moved: { from: string; to: string; sub: string; normal: string };
+  did: { label: string; from: string; to: string; sub: string; fromN: string; toN: string };
+  /** `series` draws the outcome chart to scale: his normal, the dip, and where it ended. */
+  moved: { from: string; to: string; sub: string; normal: string; fromN: string; toN: string; series: { normal: number; from: number; to: number } };
+  /** The diagnosis headline: how far the number fell, his usual against now. */
+  drop: { headline: string; normal: string; now: string; normalSub: string; nowSub: string };
   planShort: string;
   /** The problem in a manager's words, for the kit's title. */
   problem: string;
@@ -140,7 +151,7 @@ export const STALLS: Record<Stall, StallContent> = {
     goal: "turn more replies into first meetings",
     slipStart: "Sam books fewer first meetings than usual.",
     kpi: ["Meetings booked", "31", "-9 on normal"],
-    coach: "The pipeline is thin at the top, not further down. Sam is booking fewer first meetings than his own normal, though his activity hasn’t dropped. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
+    coach: "The pipeline is thin at the top, not further down. Sam is booking fewer first meetings than his own normal, though his activity hasn’t dropped. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
     gap: "Drop from normal: 3 meetings booked in two weeks, against about 7. Plan ready.",
     changedLead: "Meetings booked: 3 in the last two weeks.",
     changedRest: "Over his last eight weeks it was about 7 a fortnight.",
@@ -150,8 +161,9 @@ export const STALLS: Record<Stall, StallContent> = {
     todayStep: "Answer yesterday’s 3 replies before 11, with two times each.",
     question: "When someone replies, what usually happens next, and how quickly?",
     rising: "Rising: replies turning into meetings, up on her normal. Worth a mention at the team meeting.",
-    did: { label: "What he did differently", from: "36%", to: "86%", sub: "of replies answered the same day" },
-    moved: { from: "3", to: "8", sub: "meetings booked a fortnight, against his own last 8 weeks", normal: "His 8-week normal · 7 a fortnight" },
+    did: { label: "What he did differently", from: "36%", to: "86%", sub: "of replies answered the same day", fromN: "5 of 14", toN: "12 of 14" },
+    moved: { from: "3", to: "8", sub: "meetings booked a fortnight, against his own last 8 weeks", normal: "His 8-week normal · 7 a fortnight", fromN: "in two weeks", toN: "in two weeks", series: { normal: 7, from: 3, to: 8 } },
+    drop: { headline: "Sam is booking less than half his usual first meetings.", normal: "7", now: "3", normalSub: "a fortnight, his usual", nowSub: "in the last two weeks" },
     planShort: "answer every reply the same day, with two times to meet",
     problem: "too few first meetings",
     rate: { normal: 7, slipped: 3, say: "Sam books 3 first meetings a fortnight instead of about 7, and wins fall in step later in the quarter." },
@@ -196,7 +208,7 @@ export const STALLS: Record<Stall, StallContent> = {
     goal: "turn more first meetings into real opportunities",
     slipStart: "Fewer of Sam’s first meetings turn into opportunities.",
     kpi: ["First meeting to qualified", "31%", "-9 pts on normal"],
-    coach: "Meetings are happening; fewer of them go anywhere. Sam is qualifying fewer first meetings than his own normal. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
+    coach: "Meetings are happening; fewer of them go anywhere. Sam is qualifying fewer first meetings than his own normal. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
     gap: "Conversion at a stage: 2 of 10 first meetings qualified, against about 5. Plan ready.",
     changedLead: "First meetings that became opportunities: 2 of his last 10.",
     changedRest: "Over his last eight weeks it was about 5 in 10.",
@@ -206,8 +218,9 @@ export const STALLS: Record<Stall, StallContent> = {
     todayStep: "On the 2pm first call, ask when they want this in place.",
     question: "On your last few first calls, what did you learn about when they want to decide?",
     rising: "Rising: first meetings turning into opportunities, up on her normal. Worth a mention at the team meeting.",
-    did: { label: "What he did differently", from: "30%", to: "80%", sub: "of first calls where timeline and decision-makers came up" },
-    moved: { from: "20%", to: "52%", sub: "of first meetings becoming opportunities, against his own last 8 weeks", normal: "His 8-week normal · 48%" },
+    did: { label: "What he did differently", from: "30%", to: "80%", sub: "of first calls where timeline and decision-makers came up", fromN: "3 of 10", toN: "8 of 10" },
+    moved: { from: "20%", to: "52%", sub: "of first meetings becoming opportunities, against his own last 8 weeks", normal: "His 8-week normal · 50%", fromN: "2 of 10", toN: "13 of 25", series: { normal: 50, from: 20, to: 52 } },
+    drop: { headline: "Sam’s first meetings are qualifying at less than half his usual rate.", normal: "50%", now: "20%", normalSub: "about 5 in 10, his usual", nowSub: "2 of his last 10" },
     planShort: "ask about timeline and decision-makers on every first call",
     problem: "first meetings that go nowhere",
     rate: { normal: 0.5, slipped: 0.2, say: "2 in 10 of Sam’s first meetings become opportunities instead of about 5, and wins fall in step later in the quarter." },
@@ -252,7 +265,7 @@ export const STALLS: Record<Stall, StallContent> = {
     goal: "convert more proposals into closed deals",
     slipStart: "Sam’s proposals stop closing at his usual rate.",
     kpi: ["Proposal to close", "31%", "-5 pts on normal"],
-    coach: "Proposals are stalling, not pipeline. Sam is closing fewer proposals than his own normal. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
+    coach: "Proposals are stalling, not pipeline. Sam is closing fewer proposals than his own normal. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
     gap: "Conversion at proposal: 2 of 9 closed, against about 4 in 10. Plan ready.",
     changedLead: "Proposals closed: 2 of his last 9.",
     changedRest: "Over the previous eight weeks it was about 4 in 10.",
@@ -262,8 +275,9 @@ export const STALLS: Record<Stall, StallContent> = {
     todayStep: "Book the decision call on the proposal you sent yesterday.",
     question: "What happens after a proposal goes out? Who’s waiting on whom?",
     rising: "Rising: proposals closing, up on her normal. Worth a mention at the team meeting.",
-    did: { label: "What he did differently", from: "33%", to: "78%", sub: "of proposals with a decision call booked" },
-    moved: { from: "22%", to: "41%", sub: "of proposals closed, against his own last 8 weeks", normal: "His 8-week normal · 40%" },
+    did: { label: "What he did differently", from: "33%", to: "78%", sub: "of proposals with a decision call booked", fromN: "3 of 9", toN: "7 of 9" },
+    moved: { from: "22%", to: "41%", sub: "of proposals closed, against his own last 8 weeks", normal: "His 8-week normal · 40%", fromN: "2 of 9", toN: "7 of 17", series: { normal: 40, from: 22, to: 41 } },
+    drop: { headline: "Sam’s proposal close rate has nearly halved.", normal: "40%", now: "22%", normalSub: "about 4 in 10, his usual", nowSub: "2 of his last 9" },
     planShort: "book the decision call before hanging up on every proposal",
     problem: "proposals that don’t close",
     rate: { normal: 0.4, slipped: 0.22, say: "Sam closes 2 in 9 proposals instead of about 4 in 10, so wins fall by the same share." },
@@ -308,7 +322,7 @@ export const STALLS: Record<Stall, StallContent> = {
     goal: "keep every deal moving with a dated next step",
     slipStart: "Sam’s deals start drifting without a dated next step.",
     kpi: ["Deals with a next step", "71%", "-12 pts on normal"],
-    coach: "Deals are drifting, not disappearing. Sam has more deals with no dated next step than his own normal. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
+    coach: "Deals are drifting, not disappearing. Sam has more deals with no dated next step than his own normal. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
     gap: "Pipeline quality: 6 deals with no dated next step, against about 2. Plan ready.",
     changedLead: "Deals with a dated next step: 9 of 15.",
     changedRest: "Over his last eight weeks it was about 13 in 15.",
@@ -318,8 +332,9 @@ export const STALLS: Record<Stall, StallContent> = {
     todayStep: "Put a date on the next step for your two idle deals.",
     question: "Which of your deals would you struggle to say what happens next on?",
     rising: "Rising: deals moving forward a stage, up on her normal. Worth a mention at the team meeting.",
-    did: { label: "What he did differently", from: "42%", to: "80%", sub: "of conversations ending with a dated next step" },
-    moved: { from: "60%", to: "85%", sub: "of open deals with a dated next step, against his own last 8 weeks", normal: "His 8-week normal · 87%" },
+    did: { label: "What he did differently", from: "42%", to: "80%", sub: "of conversations ending with a dated next step", fromN: "5 of 12", toN: "12 of 15" },
+    moved: { from: "60%", to: "85%", sub: "of open deals with a dated next step, against his own last 8 weeks", normal: "His 8-week normal · 87%", fromN: "9 of 15", toN: "11 of 13", series: { normal: 87, from: 60, to: 85 } },
+    drop: { headline: "Three times as many of Sam’s deals have no dated next step.", normal: "2", now: "6", normalSub: "deals without one, his usual", nowSub: "of his 15 open deals now" },
     planShort: "close every conversation with one agreed next step and a date",
     problem: "deals drifting without a next step",
     rate: { normal: 13 / 15, slipped: 9 / 15, say: "9 of Sam’s 15 deals have a dated next step instead of about 13, and we assume wins fall in step." },

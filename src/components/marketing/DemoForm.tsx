@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "../site/icons";
 
-const EMPTY = { name: "", email: "", company: "", teamSize: "", crm: "" };
+const EMPTY = { name: "", email: "", company: "", teamSize: "", crm: "", calls: "" };
 type Field = keyof typeof EMPTY;
 
 export type DemoFormProps = {
@@ -22,7 +22,7 @@ export type DemoFormProps = {
 
 const COPY = {
   demo: { heading: "Book your demo", submit: "Book a demo", done: "One of the team will email you within 24 hours to find a time." },
-  challenge: { heading: "Apply for the 14-day challenge", submit: "Apply for the challenge", done: "One of the team will email you within 24 hours to set up your challenge." },
+  challenge: { heading: "Apply for the 14-day challenge", submit: "Apply for the challenge", done: "We’ll email you within 24 hours to connect HubSpot and choose the rep." },
 };
 
 /** The demo request form. Posts to /api/demo, which emails the lead to the team. */
@@ -71,9 +71,49 @@ export default function DemoForm({ defaults, context, hideKnownEmail, kind = "de
     );
   }
 
+  const challenge = kind === "challenge";
+  const crmField = (
+    <div className="field">
+      <label htmlFor="crm">{challenge ? "Which CRM does the team use? *" : "CRM *"}</label>
+      <select id="crm" required value={value("crm")} onChange={update("crm")}>
+        <option value="">Select…</option>
+        <option value="HubSpot">HubSpot</option>
+        <option value="Salesforce">Salesforce</option>
+        <option value="Other">Something else</option>
+        <option value="None">We don&apos;t use one yet</option>
+      </select>
+    </div>
+  );
+  const callsField = (
+    <div className="field">
+      <label htmlFor="calls">Do you record sales calls? *</label>
+      <select id="calls" required value={value("calls")} onChange={update("calls")}>
+        <option value="">Select…</option>
+        <option value="Fathom">Yes, with Fathom</option>
+        <option value="Other recorder">Yes, with another tool</option>
+        <option value="No">No</option>
+      </select>
+    </div>
+  );
+  const who = challenge ? "salespeople" : "people";
+  const sizeField = (
+    <div className="field">
+      <label htmlFor="teamSize">{challenge ? "How many salespeople? *" : "Team size *"}</label>
+      <select id="teamSize" required value={value("teamSize")} onChange={update("teamSize")}>
+        <option value="">Select…</option>
+        <option value="Under 5">Under 5 {who}</option>
+        <option value="5-20">5–20 {who}</option>
+        <option value="21-50">21–50 {who}</option>
+        <option value="51-200">51–200 {who}</option>
+        <option value="200+">200+ {who}</option>
+      </select>
+    </div>
+  );
+
   return (
     <form className="form-card" onSubmit={handleSubmit}>
       <h2>{copy.heading}</h2>
+      {challenge && <div className="field-row">{crmField}{callsField}</div>}
       <div className="hp-field" aria-hidden="true">
         <label htmlFor="hp-demo">Leave this empty</label>
         <input id="hp-demo" name="hp" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
@@ -100,29 +140,7 @@ export default function DemoForm({ defaults, context, hideKnownEmail, kind = "de
         <label htmlFor="company">Company *</label>
         <input id="company" autoComplete="organization" required value={value("company")} onChange={update("company")} />
       </div>
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="teamSize">Team size *</label>
-          <select id="teamSize" required value={value("teamSize")} onChange={update("teamSize")}>
-            <option value="">Select…</option>
-            <option value="Under 5">Under 5 people</option>
-            <option value="5-20">5–20 people</option>
-            <option value="21-50">21–50 people</option>
-            <option value="51-200">51–200 people</option>
-            <option value="200+">200+ people</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="crm">CRM *</label>
-          <select id="crm" required value={value("crm")} onChange={update("crm")}>
-            <option value="">Select…</option>
-            <option value="HubSpot">HubSpot</option>
-            <option value="Salesforce">Salesforce</option>
-            <option value="Other">Something else</option>
-            <option value="None">We don&apos;t use one yet</option>
-          </select>
-        </div>
-      </div>
+      {challenge ? sizeField : <div className="field-row">{sizeField}{crmField}</div>}
       <button type="submit" className="btn btn-primary" disabled={status === "sending"}>
         {status === "sending" ? "Sending…" : copy.submit}
       </button>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { formatMoney } from "@/lib/roi";
 import { guardForm } from "@/lib/form-guard";
-import { PL_WEEKS, answersToParams, buildTeam, isPersonalEmail, quarter, sanitizeAnswers, slipCost, summarise, summaryPath } from "@/lib/see-your-team";
+import { MEASURE_SAY, PL_WEEKS, answersToParams, buildTeam, isPersonalEmail, quarter, sanitizeAnswers, slipCost, summarise, summaryPath } from "@/lib/see-your-team";
 
 /**
  * The /see-your-team email gate.
@@ -113,7 +113,7 @@ export async function POST(req: Request) {
     <p style="margin:0">Every working day, note it: ${esc(k.track)}</p>
 
     ${step(4, "How to measure improvement")}
-    <p style="margin:0">First the habit: <b>${esc(k.behaviour)}</b>. Then the number it should move: <b>${esc(k.outcome)}</b>. Look for an early signal after two weeks and a verdict at three. If it didn’t move, try a different habit.</p>
+    <p style="margin:0">First the habit: <b>${esc(k.behaviour)}</b>. Then the number it should move: <b>${esc(k.outcome)}</b>. ${MEASURE_SAY} If it didn’t move, try a different habit.</p>
 
     ${heading("Revenue at risk, based on your answers")}
     <table style="border-collapse:collapse;width:100%;font-size:14px">
@@ -157,7 +157,7 @@ export async function POST(req: Request) {
     `3. Agree one habit, for 14 days: ${k.habit}`,
     `Every working day, note it: ${k.track}`,
     "",
-    `4. How to measure improvement. The habit: ${k.behaviour}. The number it should move: ${k.outcome}. Early signal after two weeks, a verdict at three.`,
+    `4. How to measure improvement. The habit: ${k.behaviour}. The number it should move: ${k.outcome}. ${MEASURE_SAY}`,
     "",
     `Revenue at risk (based on your answers and example performance data): about ${money(cost.weekly)} exposed each week it goes unnoticed; ${money(cost.today)} at risk before it’s spotted ${t.spot.how}.`,
     q.back > 0 ? `Flagged in the PraiseLoop brief by week ${PL_WEEKS}: ${weeks(q.back)} sooner.` : "",

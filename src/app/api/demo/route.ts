@@ -35,6 +35,8 @@ type DemoLead = {
   crm?: string;
   csTool?: string;
   message?: string;
+  /** Whether (and with what) they record sales calls; asked on challenge applications. */
+  calls?: string;
   /** "challenge" when it's an application for the free 14-day challenge (from /see-your-team). */
   kind?: string;
   /** Honeypot; see guardForm. */
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
-  const { name, firstName, lastName, email, company, jobTitle, team, teamSize, crm, csTool, message, kind } = data || {};
+  const { name, firstName, lastName, email, company, jobTitle, team, teamSize, crm, calls, csTool, message, kind } = data || {};
   const isChallenge = kind === "challenge";
   // The form sends a single `name`; first/last are still accepted from older clients.
   const fullName = (name || `${firstName || ""} ${lastName || ""}`).trim();
@@ -85,6 +87,7 @@ export async function POST(req: Request) {
     ["Team", team],
     ["Team size", teamSize],
     ["CRM", crm],
+    ["Call recording", calls],
     ["Customer success tool", csTool],
     ["Message", message],
   ];
