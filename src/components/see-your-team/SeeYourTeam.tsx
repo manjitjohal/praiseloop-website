@@ -427,7 +427,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
       <div className="syt-page">
       <section className="hero syt-hero">
         <div className="container syt-ask">
-          <div className="syt-ask-main">
+          <div className={`syt-ask-main${last ? " is-going" : ""}`}>
             <h1>How much revenue is <span className="kw">slipping</span> through your sales team?</h1>
             <p className="lede">Answer six quick questions to estimate what underperformance could be costing you, and see how to address it.</p>
             <p className="syt-promise"><span>60 seconds</span><span>No email needed</span><span>Instant results</span></p>
@@ -782,9 +782,9 @@ function MiniBrief({ d, last }: { d: Partial<Answers>; last: Last }) {
   const gRisk = glow(last, "risk", ["stall", "spot", "deal", "dpm"]);
   return (
     <div className="syt-mini" aria-hidden="true">
-      <div key={gTeam.key} className={`syt-mini-c${gTeam.className}`}><span className="k">Team</span>{team ? <b>{team}</b> : <b className="ph">&ndash;</b>}</div>
-      <div key={gStall.key} className={`syt-mini-c${gStall.className}`}><span className="k">Stalls at</span>{stall ? <b>{stall}</b> : <b className="ph">&ndash;</b>}</div>
-      <div key={gRisk.key} className={`syt-mini-c is-risk${gRisk.className}`}><span className="k">At risk</span>{risk !== null ? <b><CountMoney value={risk} cur={cur} from={0} /></b> : <b className="ph">&ndash;</b>}</div>
+      <div key={gTeam.key} className={`syt-mini-c${gTeam.className}`}><span className="k">Team</span>{team ? <b>{team}</b> : <b className="syt-mini-ph">&ndash;</b>}</div>
+      <div key={gStall.key} className={`syt-mini-c${gStall.className}`}><span className="k">Stalls at</span>{stall ? <b>{stall}</b> : <b className="syt-mini-ph">&ndash;</b>}</div>
+      <div key={gRisk.key} className={`syt-mini-c is-risk${gRisk.className}`}><span className="k">At risk</span>{risk !== null ? <b><CountMoney value={risk} cur={cur} from={0} /></b> : <b className="syt-mini-ph">&ndash;</b>}</div>
       <p key={`say${last?.n ?? 0}`} className="syt-mini-say syt-in"><Spark />{say}</p>
     </div>
   );
@@ -1032,7 +1032,7 @@ function Diagnosis({ t }: { t: Team }) {
           {t.evidence.map(([k, v, tone], i) => (
             <li key={k} className={`${tone === "ok" ? "is-ok" : "is-off"} syt-check-in`} style={{ animationDelay: `${120 + i * 160}ms` }}>
               <span className="mk" aria-hidden="true">{tone === "ok" ? <Icon.Check /> : <Icon.X />}</span>
-              <span className="lab">{k}</span>
+              <span className="syt-ck-lab">{k}</span>
               <b>{v}</b>
               <span className="sr-only">{tone === "ok" ? " (in line with his normal)" : " (off his normal)"}</span>
             </li>

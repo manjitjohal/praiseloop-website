@@ -331,6 +331,8 @@
 .pl .pl-foot h2{color:#FFFFFF;font-size:14px;font-weight:700;line-height:1.4;letter-spacing:-0.01em;margin:0 0 12px}
 .pl .pl-foot-grid a{display:block;font-size:14.5px;padding:5px 0;color:#CFE3E3}
 .pl .pl-foot a:hover{color:#FFFFFF}
+.pl .pl-foot.is-min{padding:24px 0}
+.pl .pl-foot.is-min .pl-foot-base{margin-top:0;padding-top:0;border-top:0}
 .pl .pl-foot-base{margin-top:48px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.12);display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:13px;color:#9FC4C4}
 .pl .pl-foot-legal{display:flex;flex-wrap:wrap;gap:18px}
 .pl .pl-foot-legal a,.pl .pl-foot-legal .foot-link-btn{color:#9FC4C4;font:inherit;background:none;border:0;padding:0;cursor:pointer}
