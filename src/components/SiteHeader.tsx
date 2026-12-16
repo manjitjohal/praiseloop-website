@@ -60,8 +60,13 @@ const inSection = (path: string, section: string) => path === section || path.st
  * The one nav, on every page. Wrapped in its own `.pl` so it carries the
  * marketing tokens onto the older `.plh` pages (blog, demo, ROI, legal).
  */
-export default function SiteHeader() {
+/** Pages that are the "See your team" tool themselves, so the header doesn't offer it again. */
+const TOOL_PATHS = ["/see-your-team", "/revenue-check"];
+
+/** `minimal`: the logo only, for paid-ad landing pages. */
+export default function SiteHeader({ minimal = false }: { minimal?: boolean }) {
   const path = usePathname();
+  const onTool = TOOL_PATHS.includes(path);
   // A menu stays open only on the page it was opened on, so navigating closes it.
   const [menu, setMenu] = useState<{ key: string; path: string } | null>(null);
   const open = menu?.path === path ? menu.key : null;
@@ -112,13 +117,27 @@ export default function SiteHeader() {
     };
   }, [open]);
 
+  const logo = (
+    <Link href="/" aria-label="PraiseLoop home">
+      <Image className="pl-nav-logo" src="/praiseloop-logo.png" alt="PraiseLoop" width={91} height={36} priority style={{ height: 36, width: "auto" }} />
+    </Link>
+  );
+
+  if (minimal) {
+    return (
+      <div className="pl">
+        <header className="pl-nav">
+          <div className="pl-shell pl-nav-row">{logo}</div>
+        </header>
+      </div>
+    );
+  }
+
   return (
     <div className="pl">
       <header className="pl-nav" ref={navRef}>
         <div className="pl-shell pl-nav-row">
-          <Link href="/" aria-label="PraiseLoop home">
-            <Image className="pl-nav-logo" src="/praiseloop-logo.png" alt="PraiseLoop" width={91} height={36} priority style={{ height: 36, width: "auto" }} />
-          </Link>
+          {logo}
           <nav className="pl-nav-links" aria-label="Main">
             {NAV.map((item) => {
               if (item.kind === "link") {
@@ -170,7 +189,7 @@ export default function SiteHeader() {
           </nav>
           <div className="pl-nav-cta">
             <a className="pl-nav-link pl-signin" href={SIGN_IN_URL}>Sign in</a>
-            <Link className="pl-nav-try" href="/see-your-team">See your team</Link>
+            {!onTool && <Link className="pl-nav-try" href="/see-your-team">See your team</Link>}
             <Link className="pl-nav-demo" href={BOOKING_URL}>Book a demo</Link>
             <button
               type="button"
@@ -203,7 +222,7 @@ export default function SiteHeader() {
               ),
             )}
             <a className="pl-mob-top" href={SIGN_IN_URL}>Sign in</a>
-            <Link className="pl-mob-try" href="/see-your-team">See your team</Link>
+            {!onTool && <Link className="pl-mob-try" href="/see-your-team">See your team</Link>}
           </nav>
         )}
       </header>

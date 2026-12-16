@@ -1,22 +1,22 @@
 import { NextResponse } from "next/server";
 import { formatMoney } from "@/lib/roi";
-import { PL_WEEKS, answersToParams, buildTeam, quarter, sanitizeAnswers, slipCost, summarise } from "@/lib/see-your-team";
+import { guardForm } from "@/lib/form-guard";
+import { PL_WEEKS, answersToParams, buildTeam, isPersonalEmail, quarter, sanitizeAnswers, slipCost, summarise } from "@/lib/see-your-team";
 
 /**
- * "See your team on PraiseLoop" gate.
+ * The /see-your-team email gate.
  *
- * The timeline and the top of the Monday brief are free on the page. When a
- * visitor unlocks the rest, this (1) emails them a forwardable copy with a
- * link back to their exact page, and (2) emails the lead, with their answers,
- * to the PraiseLoop inbox. Same Resend setup as /api/demo (see that route for
- * the env vars). Answers are re-sanitised here, so only whitelisted values
- * and a trimmed, escaped company name reach an email.
+ * The estimate, Sam's diagnosis and the brief are free on the page. A work
+ * email unlocks the 14-day coaching plan; this (1) emails the visitor a
+ * forwardable copy with a link back to their exact page, and (2) emails the
+ * lead, with their answers, to the PraiseLoop inbox. Same Resend setup as
+ * /api/demo (see that route for the env vars). Answers are re-sanitised here,
+ * so only whitelisted values and a trimmed, escaped company name reach an
+ * email. guardForm keeps it from being used to mail strangers in bulk.
  */
 
 const TO_EMAIL = process.env.DEMO_TO_EMAIL || "hello@praiseloop.com";
 const FROM_EMAIL = process.env.DEMO_FROM_EMAIL || "PraiseLoop <noreply@updates.praiseloop.com>";
-
-const PERSONAL_DOMAINS = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|mail|yandex)\./i;
 
 const esc = (s: string) =>
   s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c] || c);
@@ -47,7 +47,7 @@ const button = (href: string, label: string, bg: string) =>
   `<a href="${href}" style="display:inline-block;background:${bg};color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:999px;margin:0 8px 8px 0">${label}</a>`;
 
 export async function POST(req: Request) {
-  let body: { email?: unknown; answers?: unknown };
+  let body: { email?: unknown; answers?: unknown; hp?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -59,9 +59,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
   }
 
+  const guard = guardForm(req, body, { route: "syt", perIp: 5, recipient: email, perRecipient: 2 });
+  if (!guard.ok) {
+    if (guard.silent) return NextResponse.json({ ok: true });
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    console.error("[see-your-team] RESEND_API_KEY is not set — cannot deliver the brief.");
+    console.error("[see-your-team] RESEND_API_KEY is not set — cannot deliver the plan.");
     return NextResponse.json({ error: "Email delivery is not configured." }, { status: 503 });
   }
 
@@ -69,77 +75,84 @@ export async function POST(req: Request) {
   const t = buildTeam(answers);
   const s = t.stall;
   const origin = new URL(req.url).origin;
-  const link = `${origin}/see-your-team?${answersToParams(answers)}&pack=1#pack`;
-  const demoLink = `${origin}/demo`;
+  const page = `${origin}/see-your-team?${answersToParams(answers)}&pack=1`;
+  const link = `${page}#pack`;
+  const challengeLink = `${page}#challenge`;
   const whose = t.company ? `${esc(t.company)}’s` : "Your";
   const q = quarter(answers);
   const cost = slipCost(answers);
   const money = (v: number) => formatMoney(v, answers.cur);
   const k = s.kit;
+  const weeks = (n: number) => (n === 1 ? "1 week" : `${n} weeks`);
   const step = (n: number, title: string) =>
     `<p style="margin:22px 0 6px;font-weight:700"><span style="display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:#153F3F;color:#fff;text-align:center;font-size:12px;margin-right:8px">${n}</span>${title}</p>`;
 
   const html = `<div style="${FONT};font-size:15px;color:#1A1A1A;line-height:1.5;max-width:620px">
-    <p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#1B6B6B;font-weight:700">PraiseLoop · See your team</p>
-    <h2 style="margin:0 0 12px;font-size:24px;line-height:1.2">${whose} two-week fix for ${esc(s.problem)}.</h2>
-    <p style="margin:0 0 8px;color:#64707E">Run it by hand for one rep. PraiseLoop runs it every morning for every rep, and remembers last week.</p>
+    <p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#1B6B6B;font-weight:700">PraiseLoop · Your sales assessment</p>
+    <h2 style="margin:0 0 12px;font-size:24px;line-height:1.2">${whose} 14-day coaching plan for ${esc(s.problem)}.</h2>
+    <p style="margin:0 0 8px;color:#64707E">A practical plan to help your team ${esc(s.goal)}. Run it by hand for one rep. PraiseLoop runs it every morning for every rep, and remembers last week.</p>
 
-    ${step(1, "Find who has it")}
+    ${step(1, "What to check in your CRM")}
     <ul style="margin:0;padding-left:20px">${k.find.map((f) => `<li style="margin:0 0 6px">${esc(f)}</li>`).join("")}</ul>
 
-    ${step(2, "Open the 1:1")}
+    ${step(2, "What to coach on: open the 1:1")}
     <p style="margin:0">Start with something that’s going well, then ask: <b>&ldquo;${esc(s.question)}&rdquo;</b></p>
 
-    ${step(3, "Agree one habit, for two weeks")}
+    ${step(3, "Agree one habit, for 14 days")}
     <p style="margin:0 0 6px;padding:12px 14px;background:#E8F0F0;border-radius:10px"><b>${esc(k.habit)}</b></p>
     <p style="margin:0">Every working day, note it: ${esc(k.track)}</p>
 
-    ${step(4, "Measure it twice")}
+    ${step(4, "How to measure improvement")}
     <p style="margin:0">First the habit: <b>${esc(k.behaviour)}</b>. Then the number it should move: <b>${esc(k.outcome)}</b>. Look for an early signal after two weeks and a verdict at three. If it didn’t move, try a different habit.</p>
 
-    ${heading("What the slip costs, from your numbers")}
+    ${heading("Revenue at risk, based on your answers")}
     <table style="border-collapse:collapse;width:100%;font-size:14px">
-      ${row("Each week nobody notices", money(cost.weekly), "#B54848")}
-      ${row(`Spotted ${esc(t.spot.how)}`, money(cost.today), "#B54848")}
-      ${q.back > 0 ? row(`In the PraiseLoop brief by week ${PL_WEEKS}`, `${money(cost.back)} sooner`, "#1B6B6B") : ""}
+      ${row("Exposed each week it goes unnoticed", money(cost.weekly), "#B54848")}
+      ${row(`At risk before it’s spotted ${esc(t.spot.how)}`, money(cost.today), "#B54848")}
+      ${q.back > 0 ? row(`Flagged in the PraiseLoop brief by week ${PL_WEEKS}`, `${weeks(q.back)} sooner`, "#1B6B6B") : ""}
     </table>
-    <p style="margin:8px 0 0;font-size:13px;color:#64707E">Modelled: a rep closing ${cost.dpm} deals a month at ${esc(formatMoney(answers.deal, answers.cur))} each. ${esc(s.rate.say)} It prices the weeks nobody noticed, not what a plan wins back.</p>
+    <p style="margin:8px 0 0;font-size:13px;color:#64707E">Based on your answers and example performance data: a rep closing about ${cost.dpm} deals a month at ${esc(formatMoney(answers.deal, answers.cur))} each. ${esc(s.rate.say)} It estimates what’s at risk while nobody has noticed. Spotting it sooner doesn’t win that back by itself; it gives the plan a head start.</p>
 
     ${heading("Sam’s plan, as PraiseLoop would put it")}
-    <p style="margin:0 0 10px"><b>${esc(s.changedLead)}</b> ${esc(s.changedRest)}</p>
+    <p style="margin:0 0 10px"><b>${esc(s.changedLead)}</b> ${esc(s.changedRest)} ${esc(s.found)}</p>
     <p style="margin:0;padding:14px 16px;background:#153F3F;color:#fff;border-radius:12px"><b>Recommended plan · 2 weeks.</b> ${esc(s.plan)}</p>
 
-    <div style="margin:28px 0 8px">
+    ${heading("Try it with a real salesperson")}
+    <p style="margin:0 0 4px">Give us one rep and 14 days on your own HubSpot. The coach reads their last eight weeks, finds the one thing worth coaching, and drafts the plan with you. You’ll see an early signal by day 14, and the verdict a week later. Free, no commitment.</p>
+
+    <div style="margin:20px 0 8px">
+      ${button(challengeLink, "Apply for the 14-day challenge", "#C94B15")}
       ${button(link, "Open your full page", "#1B6B6B")}
-      ${button(demoLink, "Book a demo", "#F26522")}
     </div>
+    <p style="margin:12px 0 0;font-size:13px;color:#64707E">Rather see it first? Reply to this email and we’ll book 20 minutes.</p>
     <p style="margin:16px 0 0;font-size:12px;color:#64707E">Illustrative: Sam and his numbers are made up. The money is worked out from the figures you gave.</p>
   </div>`;
 
   const text = [
-    `${t.company ? `${t.company}’s` : "Your"} two-week fix for ${s.problem}.`,
-    "Run it by hand for one rep. PraiseLoop runs it every morning for every rep.",
+    `${t.company ? `${t.company}’s` : "Your"} 14-day coaching plan for ${s.problem}.`,
+    `A practical plan to help your team ${s.goal}. Run it by hand for one rep. PraiseLoop runs it every morning for every rep.`,
     "",
-    "1. Find who has it",
+    "1. What to check in your CRM",
     ...k.find.map((f) => `- ${f}`),
     "",
-    `2. Open the 1:1: start with something that’s going well, then ask "${s.question}"`,
+    `2. What to coach on: start the 1:1 with something that’s going well, then ask "${s.question}"`,
     "",
-    `3. Agree one habit, for two weeks: ${k.habit}`,
+    `3. Agree one habit, for 14 days: ${k.habit}`,
     `Every working day, note it: ${k.track}`,
     "",
-    `4. Measure it twice: ${k.behaviour}, then ${k.outcome}. Early signal after two weeks, a verdict at three.`,
+    `4. How to measure improvement: ${k.behaviour}, then ${k.outcome}. Early signal after two weeks, a verdict at three.`,
     "",
-    `What the slip costs (modelled from your numbers): about ${money(cost.weekly)} a week; ${money(cost.today)} by the time it’s spotted ${t.spot.how}.`,
-    q.back > 0 ? `In the PraiseLoop brief by week ${PL_WEEKS}: ${money(cost.back)} sooner.` : "",
+    `Revenue at risk (based on your answers and example performance data): about ${money(cost.weekly)} exposed each week it goes unnoticed; ${money(cost.today)} at risk before it’s spotted ${t.spot.how}.`,
+    q.back > 0 ? `Flagged in the PraiseLoop brief by week ${PL_WEEKS}: ${weeks(q.back)} sooner.` : "",
     "",
     `Sam’s plan: ${s.plan}`,
     "",
+    `Try it with a real salesperson, free for 14 days: ${challengeLink}`,
     `Open your full page: ${link}`,
-    `Book a demo: ${demoLink}`,
+    "Rather see it first? Reply to this email and we’ll book 20 minutes.",
   ].filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n");
 
-  const personal = PERSONAL_DOMAINS.test(email);
+  const personal = isPersonalEmail(email);
   const summary = summarise(answers);
   const leadHtml = `<div style="${FONT};font-size:15px;color:#1A1A1A;line-height:1.5">
       <h2 style="margin:0 0 12px;font-size:18px">New "See your team" lead</h2>
@@ -155,7 +168,7 @@ export async function POST(req: Request) {
     send(apiKey, {
       to: [email],
       reply_to: TO_EMAIL,
-      subject: `Your two-week fix for ${s.problem}, from PraiseLoop`,
+      subject: `Your 14-day coaching plan for ${s.problem}, from PraiseLoop`,
       html,
       text,
     }),
@@ -173,7 +186,7 @@ export async function POST(req: Request) {
   });
   const [toVisitor] = sends;
   if (toVisitor.status === "rejected") {
-    return NextResponse.json({ error: "Could not send your brief." }, { status: 502 });
+    return NextResponse.json({ error: "Could not send your plan." }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });
