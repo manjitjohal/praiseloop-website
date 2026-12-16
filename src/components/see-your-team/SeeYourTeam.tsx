@@ -3,18 +3,19 @@
 /**
  * /see-your-team (and its ad landing page, /revenue-check): answers first.
  *
- * 1. Six questions, one at a time, while the Monday brief builds beside them
- *    (on a phone, a mini brief at the top of the question card). The money at
- *    risk is the biggest thing in it, and whatever an answer changed glows.
- * 2. The result, in the order a cold visitor needs it:
- *    - one number: revenue at risk before a slip is spotted, with the working
- *      (and every input) in "How we worked this out";
- *    - what PraiseLoop would find: Sam's diagnosis, the evidence and the plan,
- *      free, with an industry scenario when the ad's link or the chip set one;
- *    - the same 1:1 two ways, then the Monday brief and the rest of it, free;
- *    - one email gate, for the 14-day coaching plan (the kit), which it also
- *      emails;
- *    - the free 14-day challenge as the next step, with a demo as the other.
+ * 1. Six questions, one at a time, beside a Monday brief that builds as they
+ *    answer and a coach that talks back (on a phone, a mini brief at the top
+ *    of the question card). Question 1 is a 2x2 grid; number keys pick.
+ * 2. The result, in four parts:
+ *    - your revenue at risk: one number that counts up, with when a slip gets
+ *      noticed beside it and the working under "How we worked this out";
+ *    - a guided walkthrough in one product window, Detect, Diagnose, Coach,
+ *      Measure: the brief flags Sam, the diagnosis rules causes in and out,
+ *      the visitor approves the plan, then fast-forwards to the outcome;
+ *    - beside it, the email card for the 14-day coaching plan (the kit, the
+ *      1:1 script and a one-page summary), which never blocks the walkthrough;
+ *    - try it with your team: the free 14-day challenge, a demo the other way.
+ *    On a phone, a sticky button keeps the challenge one tap away.
  *
  * Money is "at risk", never "gone": spotting it sooner doesn't win it back.
  * A link that already carries the answers (shared, or from the email) skips
@@ -50,6 +51,7 @@ import {
   answersToParams,
   buildTeam,
   companyFromSite,
+  coachSays,
   completeAnswersFromParams,
   dpmLabel,
   initials,
@@ -64,6 +66,8 @@ import {
   type ChipKey,
   type ChoiceKey,
   type Industry,
+  type Motion,
+  type Stall,
   type StepKey,
   type Team,
 } from "@/lib/see-your-team";
@@ -141,14 +145,61 @@ const riskFrom = (d: Partial<Answers>) =>
   d.stall && d.spot && d.deal !== undefined ? slipCost({ ...DEFAULTS, ...d }).today : null;
 
 type Delivery = "idle" | "sending" | "sent" | "failed";
-type TabId = "team" | "diw" | "rep";
-const TABS: { id: TabId; label: string }[] = [
-  { id: "team", label: "The team" },
-  { id: "diw", label: "Did it work?" },
-  { id: "rep", label: "Sam’s view" },
-];
-type FindOpen = { plan: boolean };
 type Last = { key: StepKey; n: number } | null;
+
+/** The walkthrough: one product window, four stages. */
+type Stage = "detect" | "diagnose" | "coach" | "measure";
+const STAGES: { id: Stage; label: string; title: string }[] = [
+  { id: "detect", label: "Detect", title: "Monday brief" },
+  { id: "diagnose", label: "Diagnose", title: "Sam A. · what changed" },
+  { id: "coach", label: "Coach", title: "Sam A. · coaching plan" },
+  { id: "measure", label: "Measure", title: "Sam A. · did it work?" },
+];
+
+const prefersReduced = () =>
+  typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+/**
+ * A number that eases to each new value (from `from` the first time), so the
+ * money visibly reacts. Counts from whatever is on screen, so it also survives
+ * React's double-run of effects in development. Static for reduced motion.
+ */
+function useCountUp(value: number, { from, ms = 900 }: { from?: number; ms?: number } = {}) {
+  const [shown, setShown] = useState(from ?? value);
+  const shownRef = useRef(from ?? value);
+  useEffect(() => {
+    const start = shownRef.current;
+    const set = (v: number) => {
+      shownRef.current = v;
+      setShown(v);
+    };
+    let raf = 0;
+    if (start === value || prefersReduced()) {
+      raf = requestAnimationFrame(() => set(value));
+      return () => cancelAnimationFrame(raf);
+    }
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / ms);
+      set(p === 1 ? value : start + (value - start) * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return shown;
+}
+
+/** Money that counts. Screen readers get the final figure only. */
+function CountMoney({ value, cur, from }: { value: number; cur: Currency; from?: number }) {
+  const shown = useCountUp(value, { from });
+  return (
+    <>
+      <span aria-hidden="true">{formatMoney(Math.round(shown), cur)}</span>
+      <span className="sr-only">{formatMoney(value, cur)}</span>
+    </>
+  );
+}
 
 /** What a chip shows for each answer. */
 const chipLabel = (a: Answers, k: ChipKey) =>
@@ -190,8 +241,6 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
   const [showAnswers, setShowAnswers] = useState(false);
   const [editing, setEditing] = useState<ChipKey | null>(null);
   const [pulse, setPulse] = useState<{ key: ChipKey; n: number } | null>(null);
-  const [findOpen, setFindOpen] = useState<FindOpen>({ plan: false });
-  const [tab, setTab] = useState<TabId>("team");
   const [formKind, setFormKind] = useState<"challenge" | "demo">("challenge");
 
   const stepHead = useRef<HTMLHeadingElement>(null);
@@ -291,13 +340,6 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
     writeUrl({ ...a, ...patch }, unlocked);
   };
 
-  /** "See Sam's plan" / "See the evidence" in the brief: go to Sam's diagnosis (opening the plan for the first). */
-  const openFind = (which: "plan" | "evidence", from: string) => {
-    if (which === "plan") setFindOpen({ plan: true });
-    track("syt_find_opened", { which, from });
-    scrollToId("find-card");
-  };
-
   const unlock = async (email: string, hp: string) => {
     // A work email names the company when they haven't.
     const site = a.site || siteFromEmail(email);
@@ -341,7 +383,6 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
     setEditing(null);
     setShowAnswers(false);
     setPulse(null);
-    setFindOpen({ plan: false });
     const keep = new URLSearchParams();
     if (a.cur !== DEFAULTS.cur) keep.set("c", a.cur);
     if (a.industry !== "any") keep.set("ind", a.industry);
@@ -370,14 +411,20 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
 
   // A short highlight on the blocks an edited answer changed (none on first render).
   const fresh = (deps: ChipKey[]) => (pulse && deps.includes(pulse.key) ? " syt-fresh" : "");
-  const whose = t.company ? `${t.company}’s` : "your";
   const Whose = t.company ? `${t.company}’s` : "Your";
+
+  const toChallenge = (from: string) => {
+    track("syt_challenge_clicked", { from });
+    setFormKind("challenge");
+    scrollToId("challenge");
+  };
 
   /* ── 1. The questions ── */
   if (!showResult) {
     const index = Math.min(step, STEPS.length - 1);
     const current = STEPS[index];
     return (
+      <div className="syt-page">
       <section className="hero syt-hero">
         <div className="container syt-ask">
           <div className="syt-ask-main">
@@ -402,6 +449,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
           <Preview d={draft} last={last} />
         </div>
       </section>
+      </div>
     );
   }
 
@@ -410,34 +458,34 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
   const q = quarter(a);
   const changed = pulse ? CHIPS.find((s) => s.key === pulse.key) : null;
   return (
-    <>
-      <section className="hero syt-hero is-result">
+    <div className="syt-page">
+      <section id="syt-top" className="hero syt-hero is-result">
         <div className="container">
           <div className="syt-result-grid">
-          <div className="syt-result-head">
-            <span className="eyebrow">Your sales assessment{t.company ? ` · ${t.company}` : ""}</span>
-            <div key={`h${pulse?.n ?? 0}`} className={`syt-headline${fresh(["motion", "stall", "spot", "deal", "dpm"])}`}>
-              <h1 ref={resultHead} tabIndex={-1}>
-                <span className="syt-big">{formatMoney(c.today, a.cur)}</span>
-                <span className="syt-h1-rest">of revenue potentially at risk before a slipping rep is spotted.</span>
-              </h1>
+            <div className="syt-result-head syt-reveal">
+              <span className="eyebrow">Your sales assessment{t.company ? ` · ${t.company}` : ""}</span>
+              <div key={`h${pulse?.n ?? 0}`} className={`syt-headline${fresh(["motion", "stall", "spot", "deal", "dpm"])}`}>
+                <h1 ref={resultHead} tabIndex={-1}>
+                  <span className="syt-big"><CountMoney value={c.today} cur={a.cur} from={0} /></span>
+                  <span className="syt-h1-rest">of revenue potentially at risk before a slipping rep is spotted.</span>
+                </h1>
+              </div>
+              <p className="lede">
+                Today that happens {t.spot.how}, about {weeksLabel(q.today, q.plus)} in. Based on your answers and example performance data.
+              </p>
+              <div className="syt-result-actions">
+                <a className="btn btn-primary" href="#find" onClick={(e) => { e.preventDefault(); track("syt_find_clicked"); scrollToId("find"); }}>
+                  Show me why <Icon.ArrowDown />
+                </a>
+                <button type="button" className="btn btn-ghost" aria-expanded={showAnswers} aria-controls="syt-answers" onClick={() => { setShowAnswers((v) => !v); setEditing(null); }}>
+                  Edit my answers <Icon.Chevron />
+                </button>
+              </div>
+              <p className="sr-only" aria-live="polite">{changed ? `Updated: ${changed.chip}.` : ""}</p>
             </div>
-            <p className="lede">
-              Today that happens {t.spot.how}, about {weeksLabel(q.today, q.plus)} in. Based on your answers and example performance data.
-            </p>
-            <div className="syt-result-actions">
-              <a className="btn btn-primary" href="#find" onClick={(e) => { e.preventDefault(); track("syt_find_clicked"); scrollToId("find"); }}>
-                See what PraiseLoop would find <Icon.ArrowDown />
-              </a>
-              <button type="button" className="btn btn-ghost" aria-expanded={showAnswers} aria-controls="syt-answers" onClick={() => { setShowAnswers((v) => !v); setEditing(null); }}>
-                Edit my answers <Icon.Chevron />
-              </button>
+            <div key={`q${pulse?.n ?? 0}`} className={`syt-when syt-reveal is-late${fresh(["spot"])}`}>
+              <TimelineCard today={q.today} plus={q.plus} />
             </div>
-            <p className="sr-only" aria-live="polite">{changed ? `Updated: ${changed.chip}.` : ""}</p>
-          </div>
-          <div key={`q${pulse?.n ?? 0}`} className={`syt-when${fresh(["spot"])}`}>
-            <TimelineCard today={q.today} plus={q.plus} />
-          </div>
           </div>
           {showAnswers && <AnswerChips a={a} open={editing} setOpen={setEditing} onPick={edit} onRestart={restart} />}
           <details className="syt-how" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) track("syt_working_opened"); }}>
@@ -447,51 +495,30 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
         </div>
       </section>
 
-      <section id="find" className="syt-find-sec">
+      <section id="find" className="syt-walk-sec">
         <div className="container">
           <div className="syt-head">
-            <h2>Here&rsquo;s what PraiseLoop would look for.</h2>
-            <p className="syt-flag">Sam is an example. The coach finds patterns like his in your CRM and calls, against each rep&rsquo;s own normal, and drafts the plan.</p>
+            <h2>See PraiseLoop work on Sam.</h2>
+            <p className="syt-flag">Be the manager for 90 seconds: spot the drop, find the cause, agree the fix, see if it worked. Sam is an example; the coach does this from your CRM and calls.</p>
           </div>
-          <div key={`f${pulse?.n ?? 0}`} className={`syt-find${t.scenario ? " has-scenario" : ""}${fresh(["stall", "industry", "motion"])}`}>
-            {t.scenario && <ScenarioCard scenario={t.scenario} />}
-            <Diagnosis
-              t={t}
-              planOpen={findOpen.plan}
-              onTogglePlan={() => { if (!findOpen.plan) track("syt_find_opened", { which: "plan", from: "card" }); setFindOpen({ plan: !findOpen.plan }); }}
-              onAgree={() => track("syt_plan_agreed", { stall: a.stall })}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="syt-talk-sec">
-        <div className="container">
-          <div key={`t${pulse?.n ?? 0}`} className={`syt-talkx${fresh(["stall"])}`}>
-            <TalkBlock t={t} />
+          <div className="syt-walk-grid">
+            <div key={`w${pulse?.n ?? 0}`} className={`syt-walk-wrap${fresh(["motion", "stall", "size", "site", "industry"])}`}>
+              <Walkthrough t={t} nudgedRef={nudged} onChallenge={() => toChallenge("walkthrough")} />
+            </div>
+            <aside className="syt-side" aria-label="Your 14-day coaching plan">
+              {unlocked ? (
+                <PlanReady t={t} delivery={delivery} sentTo={sentTo} summary={summaryPath(a)} />
+              ) : (
+                <PlanCard t={t} sending={delivery === "sending"} onUnlock={unlock} />
+              )}
+            </aside>
           </div>
         </div>
       </section>
 
-      <section className="syt-brief-sec">
-        <div className="container">
-          <div className="syt-head">
-            <h2>The brief {whose} sales manager opens on Monday.</h2>
-            <p className="syt-flag">Every rep against their own normal, with the reason and a plan ready.</p>
-          </div>
-          <div key={`b${pulse?.n ?? 0}`} className={`syt-brief${fresh(["motion", "stall", "size", "site"])}`}>
-            <BriefTop t={t} onPlan={() => openFind("plan", "brief")} onEvidence={() => openFind("evidence", "brief")} nudgedRef={nudged} />
-          </div>
-          <div className="syt-more-brief">
-            <h3>More of the brief</h3>
-            <FullBrief t={t} tab={tab} setTab={setTab} />
-          </div>
-        </div>
-      </section>
-
-      <section id="pack" className="syt-pack-sec">
-        <div className="container">
-          {unlocked ? (
+      {unlocked && (
+        <section id="pack" className="syt-pack-sec">
+          <div className="container">
             <div key={`p${pulse?.n ?? 0}`} className={`syt-full${fresh(["stall", "site"])}`}>
               <div className="syt-full-head">
                 <div>
@@ -502,16 +529,13 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
                 <div className="actions">
                   <a className="btn btn-ghost" href={summaryPath(a)} target="_blank" rel="noopener" onClick={() => track("syt_summary_opened")}><Icon.File /> One-page summary</a>
                   <button type="button" className="btn btn-ghost" onClick={copyLink}>{copied ? <><Icon.Check /> Link copied</> : <><Icon.Link /> Copy link</>}</button>
-                  <a className="btn btn-primary" href="#challenge" onClick={(e) => { e.preventDefault(); scrollToId("challenge"); }}>Try it with a real rep <Icon.Arrow /></a>
                 </div>
               </div>
               <KitTab t={t} />
             </div>
-          ) : (
-            <Gate t={t} sending={delivery === "sending"} onUnlock={unlock} />
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       <DemoCta
         id="challenge"
@@ -559,11 +583,19 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
           },
         }}
       />
-    </>
+
+      <StickyCta onGo={() => toChallenge("sticky")} />
+    </div>
   );
 }
 
 /* ── The question card ─────────────────────────────────── */
+
+type IconC = (typeof Icon)[keyof typeof Icon];
+const MOTION_ICON: Record<Motion, IconC> = { outbound: Icon.Trending, inbound: Icon.Message, field: Icon.Users, account: Icon.Repeat };
+const STALL_ICON: Record<Stall, IconC> = { meetings: Icon.Calendar, qualify: Icon.Search, proposal: Icon.File, nextstep: Icon.CalendarX };
+
+type Opt = { key: string; label: string; hint?: string; icon?: IconC; pressed: boolean; pick: () => void };
 
 function StepCard({
   index, title, stepKey, draft, last, headRef, onChoose, onCurrency, onDeal, onDpm, onBack,
@@ -577,6 +609,37 @@ function StepCard({
   onBack: () => void;
 }) {
   const cur = draft.cur ?? DEFAULTS.cur;
+  const opts: Opt[] =
+    stepKey === "deal"
+      ? DEAL_PRESETS[cur].map((p) => ({ key: p.label, label: p.label, pressed: draft.cur === cur && draft.deal === p.value, pick: () => onDeal(cur, p.value) }))
+      : stepKey === "dpm"
+        ? DPM_BANDS.map((b) => ({ key: b.label, label: b.label, pressed: draft.dpm === b.value, pick: () => onDpm(b.value) }))
+        : stepKey === "motion"
+          ? (Object.keys(MOTIONS) as Motion[]).map((v) => ({ key: v, label: MOTIONS[v].label, hint: MOTIONS[v].hint, icon: MOTION_ICON[v], pressed: draft.motion === v, pick: () => onChoose("motion", v) }))
+          : stepKey === "stall"
+            ? (Object.keys(STALLS) as Stall[]).map((v) => ({ key: v, label: STALLS[v].label, icon: STALL_ICON[v], pressed: draft.stall === v, pick: () => onChoose("stall", v) }))
+            : Object.entries(OPTIONS[stepKey]).map(([v, o]) => ({ key: v, label: o.label, pressed: draft[stepKey] === v, pick: () => onChoose(stepKey, v) }));
+
+  // Number keys pick an answer on a keyboard (1 to 4), unless they're typing somewhere.
+  const picks = useRef(opts.map((o) => o.pick));
+  useEffect(() => {
+    picks.current = opts.map((o) => o.pick);
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName))) return;
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= picks.current.length) {
+        e.preventDefault();
+        picks.current[n - 1]();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="syt-stepcard">
       <MiniBrief d={draft} last={last} />
@@ -586,45 +649,27 @@ function StepCard({
           {STEPS.map((s, i) => <i key={s.key} className={i < index ? "done" : i === index ? "now" : undefined} />)}
         </span>
       </div>
-      <h2 ref={headRef} tabIndex={-1} id="syt-q">
-        <span className="sr-only">Question {index + 1} of {STEPS.length}: </span>{title}
-      </h2>
-
-      {stepKey === "deal" ? (
-        <>
-          <CurrencyPicker value={cur} onChange={onCurrency} />
-          <div className="syt-choices" role="group" aria-labelledby="syt-q">
-            {DEAL_PRESETS[cur].map((p) => (
-              <button key={p.label} type="button" className="syt-choice" aria-pressed={draft.cur === cur && draft.deal === p.value} onClick={() => onDeal(cur, p.value)}>
-                <span>{p.label}</span>
-                <Icon.Arrow />
+      <div key={index} className="syt-step-body">
+        <h2 ref={headRef} tabIndex={-1} id="syt-q">
+          <span className="sr-only">Question {index + 1} of {STEPS.length}: </span>{title}
+        </h2>
+        {stepKey === "deal" && <CurrencyPicker value={cur} onChange={onCurrency} />}
+        <div className={`syt-choices${stepKey === "motion" ? " is-grid" : ""}`} role="group" aria-labelledby="syt-q">
+          {opts.map((o, i) => {
+            const Ic = o.icon;
+            return (
+              <button key={o.key} type="button" className={`syt-choice${Ic ? " has-icon" : ""}`} aria-pressed={o.pressed} onClick={o.pick}>
+                {Ic && <span className="ic" aria-hidden="true"><Ic /></span>}
+                <span className="txt"><b>{o.label}</b>{o.hint && <small>{o.hint}</small>}</span>
+                <kbd className="key" aria-hidden="true">{i + 1}</kbd>
+                <span className="go" aria-hidden="true">{o.pressed ? <Icon.Check /> : <Icon.Arrow />}</span>
               </button>
-            ))}
-          </div>
-          <p className="syt-step-note">A rough band is fine. You can type the exact figure on the next page.</p>
-        </>
-      ) : stepKey === "dpm" ? (
-        <>
-          <div className="syt-choices" role="group" aria-labelledby="syt-q">
-            {DPM_BANDS.map((b) => (
-              <button key={b.label} type="button" className="syt-choice" aria-pressed={draft.dpm === b.value} onClick={() => onDpm(b.value)}>
-                <span>{b.label}</span>
-                <Icon.Arrow />
-              </button>
-            ))}
-          </div>
-          <p className="syt-step-note">Closed-won deals, for one rep in a normal month. This one shows your result.</p>
-        </>
-      ) : (
-        <div className="syt-choices" role="group" aria-labelledby="syt-q">
-          {Object.entries(OPTIONS[stepKey]).map(([v, o]) => (
-            <button key={v} type="button" className="syt-choice" aria-pressed={draft[stepKey] === v} onClick={() => onChoose(stepKey, v)}>
-              <span>{o.label}</span>
-              <Icon.Arrow />
-            </button>
-          ))}
+            );
+          })}
         </div>
-      )}
+        {stepKey === "deal" && <p className="syt-step-note">A rough band is fine. You can type the exact figure on the next page.</p>}
+        {stepKey === "dpm" && <p className="syt-step-note">Closed-won deals, for one rep in a normal month. This one shows your result.</p>}
+      </div>
 
       {index > 0 && (
         <button type="button" className="syt-back" onClick={onBack}><Icon.Arrow /> Back</button>
@@ -645,16 +690,12 @@ function CurrencyPicker({ value, onChange }: { value: Currency; onChange: (c: Cu
 
 /* ── The brief, building as they answer ────────────────── */
 
-function Sk({ w }: { w: number | string }) {
-  return <span className="syt-sk" style={{ width: typeof w === "number" ? `${w}px` : w }} />;
-}
-
-function SkKpi() {
+function EmptyKpi({ l, hint }: { l: string; hint: string }) {
   return (
-    <div className="kpi">
-      <Sk w="70%" />
-      <Sk w={44} />
-      <Sk w="55%" />
+    <div className="kpi is-empty">
+      <span className="kpi-l">{l}</span>
+      <span className="kpi-v">&ndash;</span>
+      <span className="kpi-d">{hint}</span>
     </div>
   );
 }
@@ -679,6 +720,7 @@ function Preview({ d, last }: { d: Partial<Answers>; last: Last }) {
   const risk = riskFrom(d);
   const cur = d.cur ?? DEFAULTS.cur;
   const spot = d.spot ? quarter({ ...DEFAULTS, ...d }) : null;
+  const say = coachSays(d, last?.key ?? null, risk !== null ? formatMoney(risk, cur) : null);
   const gRisk = glow(last, "risk", ["stall", "spot", "deal", "dpm"]);
   const gTeam = glow(last, "team", ["motion", "size"]);
   const gStall = glow(last, "stall", ["stall"]);
@@ -690,8 +732,8 @@ function Preview({ d, last }: { d: Partial<Answers>; last: Last }) {
         <span className="syt-risk-k">
           At risk before it&rsquo;s spotted{spot ? <>, about {weeksLabel(spot.today, spot.plus)} in</> : null}
         </span>
-        {risk !== null ? <b>{formatMoney(risk, cur)}</b> : <Sk w={150} />}
-        <span className="syt-risk-sub">{risk === null ? "Builds as you answer" : d.dpm ? "Worked out from your answers" : "Uses a typical deal count until your last answer"}</span>
+        {risk !== null ? <b><CountMoney value={risk} cur={cur} from={0} /></b> : <b className="is-empty">&ndash;</b>}
+        <span className="syt-risk-sub">{risk === null ? "Appears after the deal-size question" : d.dpm ? "Worked out from your answers" : "Uses a typical deal count until your last answer"}</span>
       </div>
       <div className="app">
         <div className="app-top">
@@ -699,28 +741,28 @@ function Preview({ d, last }: { d: Partial<Answers>; last: Last }) {
           <div>
             <div className="hello">Good morning</div>
             <div key={gTeam.key} className={`sub${gTeam.className}`}>
-              {company || "Your team"} · {d.motion ? <span className="syt-in">{MOTIONS[d.motion].label}</span> : <Sk w={92} />} · {reps ? <span className="syt-in">{reps} reps</span> : <Sk w={40} />}
+              {company || "Your team"} · {d.motion ? <span className="syt-in">{MOTIONS[d.motion].label}</span> : <span className="syt-ph">how you sell</span>} · {reps ? <span className="syt-in">{reps} reps</span> : <span className="syt-ph">team size</span>}
             </div>
           </div>
           <ExampleData />
         </div>
         <div className="kpis">
           <Kpi l="Team to target" v="84%" d="+6 pts this month" />
-          {reps ? <div key={gReps.key} className={`syt-kpi-wrap${gReps.className}`}><Kpi l="Reps on track" v={`${reps - 2} of ${reps}`} d="Same as last week" /></div> : <SkKpi />}
-          {stall ? <div key={gStall.key} className={`syt-kpi-wrap is-down${gStall.className}`}><Kpi l={stall.kpi[0]} v={stall.kpi[1]} d={stall.kpi[2]} down /></div> : <SkKpi />}
+          {reps ? <div key={gReps.key} className={`syt-kpi-wrap${gReps.className}`}><Kpi l="Reps on track" v={`${reps - 2} of ${reps}`} d="Same as last week" /></div> : <EmptyKpi l="Reps on track" hint="After question 4" />}
+          {stall ? <div key={gStall.key} className={`syt-kpi-wrap is-down${gStall.className}`}><Kpi l={stall.kpi[0]} v={stall.kpi[1]} d={stall.kpi[2]} down /></div> : <EmptyKpi l="Where deals stall" hint="After question 2" />}
           <Kpi l="Plans running" v="1" d="Early signal" />
         </div>
-        <div className="coach">
+        <div className="coach syt-coach-live">
           <div className="coach-h"><Spark />Your coach</div>
-          {stall ? <p key={d.stall} className="syt-in">{stall.coach}</p> : <div className="syt-sk-lines"><Sk w="94%" /><Sk w="82%" /><Sk w="56%" /></div>}
+          <p key={`say${last?.n ?? 0}`} className="syt-in">{say}</p>
         </div>
         <div className="panel">
-          <div className="panel-h"><span>Needs you this week</span><span className="sub">1 rep</span></div>
+          <div className="panel-h"><span>Needs you this week</span><span className="sub">{stall ? "1 rep" : "Not yet"}</span></div>
           <div className="rep">
             <span className="av s t">SA</span>
             <span className="nm">Sam A.</span>
-            <span className="pill behind">Behind target</span>
-            {stall ? <span key={d.stall} className="gap syt-in">{stall.gap}</span> : <span className="gap"><Sk w="90%" /></span>}
+            {stall ? <span className="pill behind">Behind target</span> : null}
+            {stall ? <span key={d.stall} className="gap syt-in">{stall.gap}</span> : <span className="gap syt-ph">Fills in when you say where deals stall.</span>}
           </div>
         </div>
       </div>
@@ -728,19 +770,22 @@ function Preview({ d, last }: { d: Partial<Answers>; last: Last }) {
   );
 }
 
-/** The phone's version of the preview: three cells at the top of the question card. */
+/** The phone's version of the preview: three cells and the coach's latest line, at the top of the question card. */
 function MiniBrief({ d, last }: { d: Partial<Answers>; last: Last }) {
   const team = d.motion ? `${MOTIONS[d.motion].short}${d.size ? ` · ${SIZES[d.size].reps} reps` : ""}` : null;
   const stall = d.stall ? STALLS[d.stall].short : null;
   const risk = riskFrom(d);
+  const cur = d.cur ?? DEFAULTS.cur;
+  const say = coachSays(d, last?.key ?? null, risk !== null ? formatMoney(risk, cur) : null);
   const gTeam = glow(last, "team", ["motion", "size"]);
   const gStall = glow(last, "stall", ["stall"]);
   const gRisk = glow(last, "risk", ["stall", "spot", "deal", "dpm"]);
   return (
     <div className="syt-mini" aria-hidden="true">
-      <div key={gTeam.key} className={`syt-mini-c${gTeam.className}`}><span className="k">Team</span>{team ? <b>{team}</b> : <Sk w={64} />}</div>
-      <div key={gStall.key} className={`syt-mini-c${gStall.className}`}><span className="k">Stalls at</span>{stall ? <b>{stall}</b> : <Sk w={56} />}</div>
-      <div key={gRisk.key} className={`syt-mini-c is-risk${gRisk.className}`}><span className="k">At risk</span>{risk !== null ? <b>{formatMoney(risk, d.cur ?? DEFAULTS.cur)}</b> : <Sk w={60} />}</div>
+      <div key={gTeam.key} className={`syt-mini-c${gTeam.className}`}><span className="k">Team</span>{team ? <b>{team}</b> : <b className="ph">&ndash;</b>}</div>
+      <div key={gStall.key} className={`syt-mini-c${gStall.className}`}><span className="k">Stalls at</span>{stall ? <b>{stall}</b> : <b className="ph">&ndash;</b>}</div>
+      <div key={gRisk.key} className={`syt-mini-c is-risk${gRisk.className}`}><span className="k">At risk</span>{risk !== null ? <b><CountMoney value={risk} cur={cur} from={0} /></b> : <b className="ph">&ndash;</b>}</div>
+      <p key={`say${last?.n ?? 0}`} className="syt-mini-say syt-in"><Spark />{say}</p>
     </div>
   );
 }
@@ -969,19 +1014,10 @@ function TimelineCard({ today, plus }: { today: number; plus: boolean }) {
  * Sam's diagnosis: how far the number fell, what PraiseLoop checked (and ruled
  * out), the one habit behind it, and the plan. The evidence is always shown.
  */
-function Diagnosis({ t, planOpen, onTogglePlan, onAgree }: { t: Team; planOpen: boolean; onTogglePlan: () => void; onAgree: () => void }) {
+function Diagnosis({ t }: { t: Team }) {
   const d = t.stall.drop;
-  const warn = t.evidence.find(([, , tone]) => tone === "wn");
   return (
-    <div className="app rec syt-diag" id="find-card">
-      <div className="app-top">
-        <span className="av t">SA</span>
-        <div>
-          <div className="hello">Sam A. · {t.role}</div>
-          <div className="sub">{t.stall.kpi[0]}, against his own normal</div>
-        </div>
-        <ExampleData />
-      </div>
+    <div className="syt-diag">
       <div className="syt-drop">
         <h3>{d.headline}</h3>
         <div className="syt-drop-nums" aria-label={`${d.normal}, ${d.normalSub}, down to ${d.now}, ${d.nowSub}`}>
@@ -993,8 +1029,8 @@ function Diagnosis({ t, planOpen, onTogglePlan, onAgree }: { t: Team; planOpen: 
       <div className="syt-checks">
         <span className="rec-k">What PraiseLoop checked</span>
         <ul>
-          {t.evidence.map(([k, v, tone]) => (
-            <li key={k} className={tone === "ok" ? "is-ok" : "is-off"}>
+          {t.evidence.map(([k, v, tone], i) => (
+            <li key={k} className={`${tone === "ok" ? "is-ok" : "is-off"} syt-check-in`} style={{ animationDelay: `${120 + i * 160}ms` }}>
               <span className="mk" aria-hidden="true">{tone === "ok" ? <Icon.Check /> : <Icon.X />}</span>
               <span className="lab">{k}</span>
               <b>{v}</b>
@@ -1011,24 +1047,6 @@ function Diagnosis({ t, planOpen, onTogglePlan, onAgree }: { t: Team; planOpen: 
         <span className="rec-k">Recommended coaching</span>
         <p>{t.stall.kit.habit}</p>
       </div>
-      <div className="syt-diag-actions">
-        <button type="button" className="syt-diag-btn" aria-expanded={planOpen} aria-controls="syt-plan" onClick={onTogglePlan}>
-          Preview Sam&rsquo;s coaching plan <Icon.Chevron />
-        </button>
-      </div>
-      {planOpen && (
-        <div className="syt-in" id="syt-plan">
-          <PlanCoach
-            label="Recommended plan · 2 weeks"
-            text={t.stall.plan}
-            primary="Agree plan"
-            done="Agreed. Sam has the plan"
-            onDone={onAgree}
-            why={warn ? <>Because of this: {warn[0].toLowerCase()}, {warn[1]}. The plan works on that one habit and nothing else.</> : null}
-          />
-        </div>
-      )}
-      <div className="rec-foot"><Icon.Check /> Tracked against Sam&rsquo;s own last eight weeks.</div>
     </div>
   );
 }
@@ -1102,7 +1120,7 @@ function Outcome({ t, play = 0 }: { t: Team; play?: number }) {
 
 /* ── The same 1:1, two ways ────────────────────────────── */
 
-function TalkBlock({ t }: { t: Team }) {
+function Talk({ t, compare }: { t: Team; compare: boolean }) {
   const line = ([who, text]: [string, string], i: number) => (
     <p key={i} className={`syt-line ${who === "M" ? "m" : "s"}`}>
       <span className="who">{who === "M" ? "You" : "Sam"}</span>
@@ -1110,24 +1128,20 @@ function TalkBlock({ t }: { t: Team }) {
     </p>
   );
   return (
-    <>
-      <div className="syt-head">
-        <h2>The same 1:1 with Sam, two ways.</h2>
-        <p className="syt-flag">The difference is what you walk in knowing. <ExampleData /></p>
-      </div>
-      <div className="syt-convos">
+    <div className={`syt-convos${compare ? "" : " is-one"}`}>
+      {compare && (
         <figure className="syt-convo is-today">
-          <figcaption>Today</figcaption>
+          <figcaption>A 1:1 today</figcaption>
           {t.stall.talkToday.map(line)}
           <p className="syt-convo-foot">Twenty minutes in, you&rsquo;re still working out why.</p>
         </figure>
-        <figure className="syt-convo is-pl">
-          <figcaption>With PraiseLoop</figcaption>
-          {t.stall.talkPl.map(line)}
-          <p className="syt-convo-foot">The plan is agreed early, and the rest of the 1:1 is about Sam&rsquo;s deals.</p>
-        </figure>
-      </div>
-    </>
+      )}
+      <figure className="syt-convo is-pl">
+        <figcaption>The 1:1, with PraiseLoop</figcaption>
+        {t.stall.talkPl.map(line)}
+        <p className="syt-convo-foot">The plan is agreed early, and the rest of the 1:1 is about Sam&rsquo;s deals.</p>
+      </figure>
+    </div>
   );
 }
 
@@ -1152,25 +1166,6 @@ function CoachCard({
       </div>
       {note && <p className="syt-coach-note">{note}</p>}
     </div>
-  );
-}
-
-/** A plan card: the primary button agrees/starts it, "Why this?" shows the reason. */
-function PlanCoach({ label, text, primary, done, why, onDone }: { label?: string; text: string; primary: string; done: string; why: React.ReactNode; onDone?: () => void }) {
-  const [isDone, setDone] = useState(false);
-  const [showWhy, setShowWhy] = useState(false);
-  return (
-    <CoachCard
-      label={label}
-      text={text}
-      primary={isDone ? <><Icon.Check /> {done}</> : primary}
-      onPrimary={() => { if (!isDone) onDone?.(); setDone(true); }}
-      primaryPressed={isDone}
-      secondary="Why this?"
-      onSecondary={() => setShowWhy((v) => !v)}
-      secondaryExpanded={showWhy}
-      note={showWhy ? why : null}
-    />
   );
 }
 
@@ -1225,113 +1220,220 @@ function BriefTop({ t, onPlan, onEvidence, nudgedRef }: { t: Team; onPlan: () =>
   );
 }
 
-/* ── The gate: the 14-day coaching plan, for a work email ── */
+/* ── The walkthrough: Detect, Diagnose, Coach, Measure ──── */
 
-function Gate({ t, sending, onUnlock }: { t: Team; sending: boolean; onUnlock: (email: string, hp: string) => void }) {
-  const [email, setEmail] = useState("");
-  const [hp, setHp] = useState("");
-  const k = t.stall.kit;
+/**
+ * One product window whose contents change, with a single primary action per
+ * stage and a way back. Approving the plan unlocks the fast-forward; the end
+ * is the outcome, then the challenge.
+ */
+function Walkthrough({ t, nudgedRef, onChallenge }: { t: Team; nudgedRef: React.RefObject<boolean>; onChallenge: () => void }) {
+  const [stage, setStage] = useState<Stage>("detect");
+  const [approved, setApproved] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [play, setPlay] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const i = STAGES.findIndex((x) => x.id === stage);
+  const cur = STAGES[i];
+
+  const go = (next: Stage, via: string) => {
+    setStage(next);
+    track("syt_stage", { stage: next, via });
+    if (next === "measure") {
+      setPlay((n) => n + 1);
+      track("syt_outcome_viewed", { from: "walkthrough", via });
+    }
+    // Keep the window's top in view (on a phone the next stage starts above the fold).
+    requestAnimationFrame(() => {
+      const el = box.current;
+      if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: smooth(), block: "start" });
+    });
+  };
+  const approve = () => {
+    if (approved) return;
+    setApproved(true);
+    track("syt_plan_agreed", { stall: t.stall.label });
+  };
+  const warn = t.evidence.find(([, , tone]) => tone === "wn");
+
+  const primaryLabel =
+    stage === "detect" ? "Investigate Sam’s drop"
+    : stage === "diagnose" ? "Review the recommended coaching"
+    : stage === "coach" ? (approved ? "Fast-forward 14 days" : "Approve Sam’s plan")
+    : null;
+  const onPrimary = () => {
+    if (stage === "detect") go("diagnose", "next");
+    else if (stage === "diagnose") go("coach", "next");
+    else if (stage === "coach") {
+      if (approved) go("measure", "next");
+      else approve();
+    }
+  };
+
   return (
-    <div className="syt-gate">
-      <div className="syt-gate-copy">
-        <span className="eyebrow">Free coaching plan</span>
-        <h2>Get your 14-day coaching plan.</h2>
-        <p className="lede">A practical plan to help your team {t.stall.goal}.</p>
-        <ul className="syt-ticks">
-          <li><Icon.Check />What to check in your CRM</li>
-          <li><Icon.Check />A 1:1 script: what to say, and answers to the pushback</li>
-          <li><Icon.Check />How to measure improvement</li>
-          <li><Icon.Check />A one-page summary to forward to your head of sales</li>
-        </ul>
-        <form className="syt-form" onSubmit={(e) => { e.preventDefault(); onUnlock(email.trim(), hp); }}>
-          <div className="hp-field" aria-hidden="true">
-            <label htmlFor="hp-syt">Leave this empty</label>
-            <input id="hp-syt" name="hp" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
-          </div>
-          <span className="syt-input">
-            <Icon.Mail />
-            <input type="email" required placeholder="Work email" aria-label="Work email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </span>
-          <button type="submit" className="btn btn-primary" disabled={sending}>
-            {sending ? "Sending…" : <>Send me my coaching plan <Icon.Arrow /></>}
-          </button>
-        </form>
-        <p className="syt-fine">Opens here straight away. One email with the plan, and no mailing list. Our team sees your answers, so any follow-up starts from this page.</p>
-      </div>
-      <div className="syt-gate-peek" aria-hidden="true">
-        <span className="syt-peek-h">The 14-day coaching plan for {t.stall.problem}</span>
-        <div className="syt-peek-step">
-          <span className="n">1</span>
-          <div><b>What to check in your CRM</b><p>{k.find[0]}</p></div>
+    <div className="syt-walk" ref={box} id="find-card">
+      <ol className="syt-stages">
+        {STAGES.map((x, j) => (
+          <li key={x.id}>
+            <button type="button" className={`syt-stage${x.id === stage ? " on" : j < i ? " done" : ""}`} aria-current={x.id === stage ? "step" : undefined} onClick={() => go(x.id, "nav")}>
+              <span className="n" aria-hidden="true">{j < i ? <Icon.Check /> : j + 1}</span>
+              <span className="l">{x.label}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="sr-only" aria-live="polite">Step {i + 1} of {STAGES.length}: {cur.label}.</p>
+
+      <div className="syt-window">
+        <div className="syt-window-bar" aria-hidden="true">
+          <i /><i /><i />
+          <span>PraiseLoop · {cur.title}</span>
         </div>
-        <div className="syt-peek-step is-locked">
-          <span className="n">2</span>
-          <div><b>The 1:1 script, with answers to the pushback</b><Sk w="88%" /><Sk w="64%" /></div>
+        <div key={stage} className="syt-window-body syt-stage-in">
+          {stage === "detect" && (
+            <>
+              <p className="syt-stage-say"><b>Monday, 8:04.</b> The coach has read every rep against their own normal. One needs you this week.</p>
+              <BriefTop t={t} onPlan={() => go("coach", "brief")} onEvidence={() => go("diagnose", "brief")} nudgedRef={nudgedRef} />
+              <button type="button" className="syt-more-btn" aria-expanded={teamOpen} onClick={() => { setTeamOpen((v) => !v); if (!teamOpen) track("syt_team_opened"); }}>
+                {teamOpen ? "Hide the team" : "See the whole team"} <Icon.Chevron />
+              </button>
+              {teamOpen && <TeamTab t={t} />}
+            </>
+          )}
+          {stage === "diagnose" && (
+            <>
+              <p className="syt-stage-say"><b>The diagnosis.</b> The coach checked Sam&rsquo;s numbers against his own last eight weeks, ruled out what&rsquo;s fine, and found the one habit behind the drop.</p>
+              <Diagnosis t={t} />
+              {t.scenario && <ScenarioCard scenario={t.scenario} />}
+            </>
+          )}
+          {stage === "coach" && (
+            <>
+              <p className="syt-stage-say"><b>The plan.</b> One habit for two weeks, agreed with Sam at your next 1:1. The coach helps him with it day to day.</p>
+              <CoachCard
+                label="Recommended plan · 2 weeks"
+                text={t.stall.plan}
+                primary={approved ? <><Icon.Check /> Approved. Sam has the plan</> : "Approve Sam’s plan"}
+                onPrimary={approve}
+                primaryPressed={approved}
+                secondary={compare ? "Hide today’s 1:1" : "Compare with a 1:1 today"}
+                onSecondary={() => { setCompare((v) => !v); if (!compare) track("syt_compare_opened"); }}
+                secondaryExpanded={compare}
+                note={warn ? <>Why this: {warn[0].toLowerCase()}, {warn[1]}. The plan works on that one habit and nothing else.</> : null}
+              />
+              <Talk t={t} compare={compare} />
+              {approved && <SamView t={t} />}
+            </>
+          )}
+          {stage === "measure" && (
+            <>
+              <p className="syt-stage-say"><b>Fast-forward 14 days.</b> Sam stuck to the habit. Here&rsquo;s what moved, in this example, against his own normal.</p>
+              <Outcome t={t} play={play} />
+              <div className="syt-conclude">
+                <div>
+                  <h3>What could we find in your team?</h3>
+                  <p>Try it on one real rep for 14 days, on your own HubSpot. Free, no commitment.</p>
+                </div>
+                <button type="button" className="btn btn-primary" onClick={onChallenge}>Start my free 14-day challenge <Icon.Arrow /></button>
+              </div>
+            </>
+          )}
         </div>
-        <div className="syt-peek-step is-locked">
-          <span className="n">3</span>
-          <div><b>One habit, for 14 days, with a tracker</b><Sk w="80%" /><Sk w="50%" /></div>
+        <div className="syt-window-foot">
+          {i > 0 ? (
+            <button type="button" className="syt-link" onClick={() => go(STAGES[i - 1].id, "back")}><span className="back"><Icon.Arrow /></span> Back</button>
+          ) : <span />}
+          {primaryLabel ? (
+            <button type="button" className="btn btn-primary" onClick={onPrimary}>{primaryLabel} <Icon.Arrow /></button>
+          ) : (
+            <button type="button" className="syt-link" onClick={() => { setApproved(false); setCompare(false); go("detect", "replay"); }}><Icon.Reset /> Replay from the start</button>
+          )}
         </div>
-        <div className="syt-peek-step is-locked">
-          <span className="n">4</span>
-          <div><b>How to measure improvement</b><Sk w="72%" /></div>
-        </div>
-        <div className="syt-peek-step is-locked">
-          <span className="n"><Icon.File /></span>
-          <div><b>A one-page summary for your head of sales</b><Sk w="60%" /></div>
-        </div>
-        <span className="syt-peek-lock"><Icon.Lock /> Unlocks with your email</span>
       </div>
     </div>
   );
 }
 
-/* ── More of the brief, as tabs (free) ─────────────────── */
+/* ── Beside the walkthrough: the 14-day coaching plan, for a work email ── */
 
-function FullBrief({ t, tab, setTab }: { t: Team; tab: TabId; setTab: (id: TabId) => void }) {
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onKey = (e: React.KeyboardEvent) => {
-    const i = TABS.findIndex((x) => x.id === tab);
-    const j = e.key === "ArrowRight" ? (i + 1) % TABS.length
-      : e.key === "ArrowLeft" ? (i - 1 + TABS.length) % TABS.length
-      : e.key === "Home" ? 0
-      : e.key === "End" ? TABS.length - 1
-      : -1;
-    if (j < 0) return;
-    e.preventDefault();
-    setTab(TABS[j].id);
-    tabRefs.current[j]?.focus();
-  };
+function PlanCard({ t, sending, onUnlock }: { t: Team; sending: boolean; onUnlock: (email: string, hp: string) => void }) {
+  const [email, setEmail] = useState("");
+  const [hp, setHp] = useState("");
   return (
-    <>
-      <div className="syt-tabs" role="tablist" aria-label="More of the brief" onKeyDown={onKey}>
-        {TABS.map((x, i) => (
-          <button
-            key={x.id}
-            ref={(el) => { tabRefs.current[i] = el; }}
-            type="button"
-            role="tab"
-            id={`syt-tab-${x.id}`}
-            aria-selected={tab === x.id}
-            aria-controls="syt-panel"
-            tabIndex={tab === x.id ? 0 : -1}
-            className={`syt-tab${tab === x.id ? " on" : ""}`}
-            onClick={() => { setTab(x.id); track("syt_tab", { tab: x.id }); if (x.id === "diw") track("syt_outcome_viewed", { from: "tab" }); }}
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
-      <div className="syt-panel" role="tabpanel" id="syt-panel" aria-labelledby={`syt-tab-${tab}`} tabIndex={0}>
-        {tab === "team" && <TeamTab t={t} />}
-        {tab === "diw" && <Outcome t={t} />}
-        {tab === "rep" && <RepTab t={t} />}
-      </div>
-    </>
+    <div className="syt-plancard" id="plan-card">
+      <span className="eyebrow">Free coaching plan</span>
+      <h3>Get your personalised 14-day coaching plan</h3>
+      <p className="syt-plancard-sub">Help your team {t.stall.goal}.</p>
+      <ul className="syt-ticks">
+        <li><Icon.Check />CRM checks to find who has it</li>
+        <li><Icon.Check />A ready-to-use 1:1 script</li>
+        <li><Icon.Check />A two-week plan with a daily tracker</li>
+        <li><Icon.Check />How to measure it, and a one-page summary</li>
+      </ul>
+      <form className="syt-form" onSubmit={(e) => { e.preventDefault(); onUnlock(email.trim(), hp); }}>
+        <div className="hp-field" aria-hidden="true">
+          <label htmlFor="hp-syt">Leave this empty</label>
+          <input id="hp-syt" name="hp" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
+        </div>
+        <span className="syt-input">
+          <Icon.Mail />
+          <input type="email" required placeholder="Work email" aria-label="Work email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </span>
+        <button type="submit" className="btn btn-primary" disabled={sending}>
+          {sending ? "Sending…" : <>Send me my free plan <Icon.Arrow /></>}
+        </button>
+      </form>
+      <p className="syt-fine">Opens on this page straight away, and you can keep exploring without it. One email, no mailing list.</p>
+    </div>
   );
 }
 
-/** The manager's 1:1, line by line: open, ask, the likely pushback, agree, review. */
+function PlanReady({ t, delivery, sentTo, summary }: { t: Team; delivery: Delivery; sentTo: string; summary: string }) {
+  return (
+    <div className="syt-plancard is-ready" id="plan-card">
+      <span className="syt-ready-ic"><Icon.Check /></span>
+      <h3>Your coaching plan is ready</h3>
+      <p className="syt-plancard-sub">
+        The 14-day plan for {t.stall.problem}, with the 1:1 script.
+        {delivery === "sent" ? <> We&rsquo;ve also emailed it to <b>{sentTo}</b>.</> : null}
+      </p>
+      <a className="btn btn-primary" href="#pack" onClick={(e) => { e.preventDefault(); scrollToId("pack"); }}>Open your plan <Icon.ArrowDown /></a>
+      <a className="textlink" href={summary} target="_blank" rel="noopener" onClick={() => track("syt_summary_opened", { from: "side" })}>One-page summary for your head of sales</a>
+    </div>
+  );
+}
+
+/**
+ * On a phone, once the number has scrolled away: the challenge, one tap away.
+ * Hidden while the number, the plan card or the challenge itself is on screen.
+ */
+function StickyCta({ onGo }: { onGo: () => void }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) return;
+    const seen = new Map<Element, boolean>();
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => seen.set(e.target, e.isIntersecting));
+      setShow(![...seen.values()].some(Boolean));
+    });
+    ["syt-top", "plan-card", "pack", "challenge"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        seen.set(el, false);
+        io.observe(el);
+      }
+    });
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div className={`syt-sticky${show ? " on" : ""}`} aria-hidden={!show}>
+      <span>Try it on one of your reps</span>
+      <button type="button" className="btn btn-primary" tabIndex={show ? 0 : -1} onClick={onGo}>Start free challenge <Icon.Arrow /></button>
+    </div>
+  );
+}
+
 function Script1to1({ t }: { t: Team }) {
   const sc = t.stall.script;
   return (
@@ -1441,9 +1543,10 @@ function TeamTab({ t }: { t: Team }) {
   );
 }
 
-function RepTab({ t }: { t: Team }) {
+function SamView({ t }: { t: Team }) {
   return (
-    <div className="syt-rep">
+    <div className="syt-samview syt-in">
+      <span className="rec-k">What Sam sees</span>
       <div className="app narrow">
         <div className="app-top">
           <span className="av t">SA</span>
@@ -1458,22 +1561,16 @@ function RepTab({ t }: { t: Team }) {
           <div className="bar lt"><span style={{ width: "74%" }} /></div>
           <div className="target-note"><b>Forecast 92%.</b> One more win this month gets you there.</div>
         </div>
-        <PlanCoach
-          text={t.stall.repPlan}
-          primary="Start this week"
-          done="Started. Day 1 of 10"
-          why={<>{t.stall.changedLead} {t.stall.changedRest}</>}
-        />
+        <div className="coach">
+          <div className="coach-h"><Spark />Your coach</div>
+          <p>{t.stall.repPlan}</p>
+        </div>
         <div className="mini note">
           <span className="lab">Your plan · 10 working days</span>
           <div>Agreed with your manager. First step: {t.stall.todayStep}</div>
         </div>
       </div>
-      <div className="syt-rep-copy">
-        <p>Sam sees his own numbers, his plan and how far he is from target.</p>
-        <p>He&rsquo;s measured against his own best weeks, not ranked against the team. And there are no labels: ahead of target, on track or behind it.</p>
-        <p><Link className="textlink" href="/for/reps">More on what reps get</Link></p>
-      </div>
+      <p className="syt-samview-note">Measured against his own best weeks, never ranked against the team. <Link className="textlink" href="/for/reps">What reps get</Link></p>
     </div>
   );
 }

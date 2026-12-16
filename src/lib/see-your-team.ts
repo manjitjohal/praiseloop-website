@@ -73,11 +73,11 @@ export const MEASURE_SAY = "Look for an early signal when the two weeks end, and
 /* ── The questions ─────────────────────────────────────── */
 
 /** `dpm`: deals a rep closes in a normal month, a starting figure the visitor can change. */
-export const MOTIONS: Record<Motion, { label: string; short: string; role: string; activity: string; dpm: number }> = {
-  outbound: { label: "Outbound new business", short: "Outbound", role: "Account executive", activity: "calls", dpm: 3 },
-  inbound: { label: "Inbound leads", short: "Inbound", role: "Account executive", activity: "calls", dpm: 4 },
-  field: { label: "Field sales", short: "Field sales", role: "Field sales rep", activity: "visits", dpm: 5 },
-  account: { label: "Account management", short: "Account mgmt", role: "Account manager", activity: "client calls", dpm: 4 },
+export const MOTIONS: Record<Motion, { label: string; short: string; hint: string; coach: string; role: string; activity: string; dpm: number }> = {
+  outbound: { label: "Outbound new business", short: "Outbound", hint: "Finding new customers", coach: "Outbound. I’ll watch how replies turn into meetings, and meetings into deals.", role: "Account executive", activity: "calls", dpm: 3 },
+  inbound: { label: "Inbound leads", short: "Inbound", hint: "Converting incoming enquiries", coach: "Inbound. I’ll watch how quickly enquiries get an answer, and how many become deals.", role: "Account executive", activity: "calls", dpm: 4 },
+  field: { label: "Field sales", short: "Field sales", hint: "Selling face to face", coach: "Field sales. I’ll watch visits, follow-ups and what turns into a deal.", role: "Field sales rep", activity: "visits", dpm: 5 },
+  account: { label: "Account management", short: "Account mgmt", hint: "Growing existing customers", coach: "Account management. I’ll watch client conversations and what moves each account forward.", role: "Account manager", activity: "client calls", dpm: 4 },
 };
 
 export const SPOTS: Record<Spot, { label: string; weeks: number; when: string; how: string }> = {
@@ -106,6 +106,8 @@ type StallContent = {
   found: string;
   /** What the 14-day plan helps the team do, for the email gate. */
   goal: string;
+  /** What the coach says it will look at, the moment they pick this stall. */
+  coachAsk: string;
   /** The first sign, in the "Today" lane. */
   slipStart: string;
   kpi: [label: string, value: string, delta: string];
@@ -149,6 +151,7 @@ export const STALLS: Record<Stall, StallContent> = {
     short: "First meetings",
     found: "9 of Sam’s last 14 replies waited more than a day for an answer.",
     goal: "turn more replies into first meetings",
+    coachAsk: "Let’s look at what happens between someone replying and a first meeting in the diary.",
     slipStart: "Sam books fewer first meetings than usual.",
     kpi: ["Meetings booked", "31", "-9 on normal"],
     coach: "The pipeline is thin at the top, not further down. Sam is booking fewer first meetings than his own normal, though his activity hasn’t dropped. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
@@ -206,6 +209,7 @@ export const STALLS: Record<Stall, StallContent> = {
     short: "Qualifying",
     found: "On 7 of Sam’s last 10 first calls, timeline didn’t come up.",
     goal: "turn more first meetings into real opportunities",
+    coachAsk: "Let’s look at what reps leave a first meeting knowing, and whether the next one gets booked.",
     slipStart: "Fewer of Sam’s first meetings turn into opportunities.",
     kpi: ["First meeting to qualified", "31%", "-9 pts on normal"],
     coach: "Meetings are happening; fewer of them go anywhere. Sam is qualifying fewer first meetings than his own normal. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
@@ -263,6 +267,7 @@ export const STALLS: Record<Stall, StallContent> = {
     short: "Proposals",
     found: "6 of Sam’s last 9 proposals went out with no decision call booked.",
     goal: "convert more proposals into closed deals",
+    coachAsk: "Let’s look at what happens between sending a proposal and getting a decision.",
     slipStart: "Sam’s proposals stop closing at his usual rate.",
     kpi: ["Proposal to close", "31%", "-5 pts on normal"],
     coach: "Proposals are stalling, not pipeline. Sam is closing fewer proposals than his own normal. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
@@ -320,6 +325,7 @@ export const STALLS: Record<Stall, StallContent> = {
     short: "Next steps",
     found: "7 of Sam’s last 12 calls ended without an agreed next step.",
     goal: "keep every deal moving with a dated next step",
+    coachAsk: "Let’s look at which deals have a dated next step, and which have gone quiet.",
     slipStart: "Sam’s deals start drifting without a dated next step.",
     kpi: ["Deals with a next step", "71%", "-12 pts on normal"],
     coach: "Deals are drifting, not disappearing. Sam has more deals with no dated next step than his own normal. I’ve drafted a two-week plan for you to agree with Sam at your next 1:1.",
@@ -488,6 +494,27 @@ export const INDUSTRIES: Record<Industry, { label: string; business: string; rol
 export function scenarioFor(a: Answers): (Scenario & { business: string }) | null {
   const ind = INDUSTRIES[a.industry];
   return ind.scenarios ? { ...ind.scenarios[a.stall], business: ind.business } : null;
+}
+
+/* ── The coach, talking back while they answer ──────────── */
+
+/**
+ * The coach's line in the live preview after each answer, so the brief reads
+ * like it's listening. `money` is the at-risk figure already formatted.
+ */
+export function coachSays(d: Partial<Answers>, last: StepKey | null, money: string | null): string {
+  if (!last) return "Answer the first question and I’ll start building your Monday brief.";
+  if (last === "motion" && d.motion) return MOTIONS[d.motion].coach;
+  if (last === "stall" && d.stall) return STALLS[d.stall].coachAsk;
+  if (last === "spot" && d.spot) {
+    const w = SPOTS[d.spot].weeks;
+    return w > PL_WEEKS
+      ? `Today that’s ${w === 1 ? "a week" : `${w}${d.spot === "quarter" ? "+" : ""} weeks`} before anyone asks why. I’d flag it in your Monday brief by week ${PL_WEEKS}.`
+      : "A week is quick. I won’t spot it sooner than you, but I’ll show you why it happened.";
+  }
+  if (last === "size" && d.size) return `${SIZES[d.size].reps} reps is a lot to watch. I read every one against their own normal, every week.`;
+  if ((last === "deal" || last === "dpm") && money) return `That’s about ${money} at risk before it’s spotted. One more question.`;
+  return "Nearly there.";
 }
 
 /* ── Parsing, sanitising and the URL ───────────────────── */
