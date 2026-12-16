@@ -26,7 +26,7 @@ import Link from "next/link";
 import posthog from "posthog-js";
 import "../../app/see-your-team.css";
 import { DemoCta } from "../marketing/MarketingPage";
-import { DidItWork, ExampleData, Kpi, RepRow, type DiwData } from "../marketing/mocks";
+import { ExampleData, Kpi, RepRow } from "../marketing/mocks";
 import { Icon } from "../site/icons";
 import { formatMoney, type Currency } from "@/lib/roi";
 import {
@@ -36,17 +36,17 @@ import {
   DEAL_PRESETS,
   DEFAULTS,
   DPM_BANDS,
+  EARLY_WEEK,
   INDUSTRIES,
+  MEASURE_SAY,
   MOTIONS,
   OPTIONS,
-  PLAN_WEEKS,
   PL_WEEKS,
   QUARTER_WEEKS,
   SIZES,
-  SPOTS,
   STALLS,
   STEPS,
-  VERDICT_WEEKS,
+  VERDICT_WEEK,
   answersToParams,
   buildTeam,
   companyFromSite,
@@ -147,7 +147,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "diw", label: "Did it work?" },
   { id: "rep", label: "Sam’s view" },
 ];
-type FindOpen = { evidence: boolean; plan: boolean };
+type FindOpen = { plan: boolean };
 type Last = { key: StepKey; n: number } | null;
 
 /** What a chip shows for each answer. */
@@ -157,18 +157,6 @@ const chipLabel = (a: Answers, k: ChipKey) =>
   : k === "deal" ? formatMoney(a.deal, a.cur)
   : k === "dpm" ? dpmLabel(a)
   : OPTIONS[k][a[k]].label;
-
-/** Their answers as one line, above "Edit my answers". */
-const summaryLine = (a: Answers) =>
-  [
-    a.industry !== "any" ? INDUSTRIES[a.industry].label : null,
-    MOTIONS[a.motion].label,
-    STALLS[a.stall].label,
-    `Spotted after ${SPOTS[a.spot].label.toLowerCase()}`,
-    `${SIZES[a.size].label} reps per manager`,
-    `${formatMoney(a.deal, a.cur)} a deal`,
-    `${dpmLabel(a)} deals a month`,
-  ].filter(Boolean).join(" · ");
 
 export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }) {
   // The URL and a stored unlock are read after hydration (the server renders
@@ -185,7 +173,9 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
   const [step, setStep] = useState(0);
   /** The answer just given, so the brief can show what it changed. */
   const [last, setLast] = useState<Last>(null);
-  const draft: Partial<Answers> = { ...presets, ...(fromUrl ?? {}), ...picked };
+  /** The visitor's currency from where they are, when the link doesn't set one. */
+  const [geoCur, setGeoCur] = useState<Currency | null>(null);
+  const draft: Partial<Answers> = { ...(geoCur && !fromUrl ? { cur: geoCur } : {}), ...presets, ...(fromUrl ?? {}), ...picked };
   const showResult = isComplete(draft) && (finished || fromUrl !== null);
   // Defaults only fill gaps while the questions are still being asked.
   const a: Answers = { ...DEFAULTS, ...draft };
@@ -200,7 +190,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
   const [showAnswers, setShowAnswers] = useState(false);
   const [editing, setEditing] = useState<ChipKey | null>(null);
   const [pulse, setPulse] = useState<{ key: ChipKey; n: number } | null>(null);
-  const [findOpen, setFindOpen] = useState<FindOpen>({ evidence: false, plan: false });
+  const [findOpen, setFindOpen] = useState<FindOpen>({ plan: false });
   const [tab, setTab] = useState<TabId>("team");
   const [formKind, setFormKind] = useState<"challenge" | "demo">("challenge");
 
@@ -210,6 +200,23 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
   const justFinished = useRef(false);
   /** "See Sam's plan" glows once, the first time the brief comes into view. */
   const nudged = useRef(false);
+
+  // No currency in the link: start in the visitor's own (AED in the UAE), from Vercel's
+  // country header. Only a starting point; they can still pick another.
+  const hasCurParam = params.has("c");
+  useEffect(() => {
+    if (hasCurParam) return;
+    let live = true;
+    fetch("/api/geo")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((g: { currency?: Currency } | null) => {
+        if (live && g?.currency) setGeoCur(g.currency);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [hasCurParam]);
 
   // Move focus with the questions, so keyboard and screen-reader users land on each one.
   useEffect(() => {
@@ -284,9 +291,9 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
     writeUrl({ ...a, ...patch }, unlocked);
   };
 
-  /** "See Sam's plan" / "See the evidence" in the brief: open it on Sam's card, and go there. */
-  const openFind = (which: keyof FindOpen, from: string) => {
-    setFindOpen((o) => ({ ...o, [which]: true }));
+  /** "See Sam's plan" / "See the evidence" in the brief: go to Sam's diagnosis (opening the plan for the first). */
+  const openFind = (which: "plan" | "evidence", from: string) => {
+    if (which === "plan") setFindOpen({ plan: true });
     track("syt_find_opened", { which, from });
     scrollToId("find-card");
   };
@@ -334,7 +341,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
     setEditing(null);
     setShowAnswers(false);
     setPulse(null);
-    setFindOpen({ evidence: false, plan: false });
+    setFindOpen({ plan: false });
     const keep = new URLSearchParams();
     if (a.cur !== DEFAULTS.cur) keep.set("c", a.cur);
     if (a.industry !== "any") keep.set("ind", a.industry);
@@ -406,6 +413,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
     <>
       <section className="hero syt-hero is-result">
         <div className="container">
+          <div className="syt-result-grid">
           <div className="syt-result-head">
             <span className="eyebrow">Your sales assessment{t.company ? ` · ${t.company}` : ""}</span>
             <div key={`h${pulse?.n ?? 0}`} className={`syt-headline${fresh(["motion", "stall", "spot", "deal", "dpm"])}`}>
@@ -425,10 +433,13 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
                 Edit my answers <Icon.Chevron />
               </button>
             </div>
-            <p className="syt-summary">{summaryLine(a)}</p>
-            {showAnswers && <AnswerChips a={a} open={editing} setOpen={setEditing} onPick={edit} onRestart={restart} />}
             <p className="sr-only" aria-live="polite">{changed ? `Updated: ${changed.chip}.` : ""}</p>
           </div>
+          <div key={`q${pulse?.n ?? 0}`} className={`syt-when${fresh(["spot"])}`}>
+            <TimelineCard today={q.today} plus={q.plus} />
+          </div>
+          </div>
+          {showAnswers && <AnswerChips a={a} open={editing} setOpen={setEditing} onPick={edit} onRestart={restart} />}
           <details className="syt-how" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) track("syt_working_opened"); }}>
             <summary>How we worked this out <Icon.Chevron /></summary>
             <CostDetail a={a} onTweak={tweak} />
@@ -444,7 +455,12 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
           </div>
           <div key={`f${pulse?.n ?? 0}`} className={`syt-find${t.scenario ? " has-scenario" : ""}${fresh(["stall", "industry", "motion"])}`}>
             {t.scenario && <ScenarioCard scenario={t.scenario} />}
-            <DiagnosisCard t={t} open={findOpen} setOpen={(o) => { setFindOpen(o); }} onOpen={(which) => track("syt_find_opened", { which, from: "card" })} />
+            <Diagnosis
+              t={t}
+              planOpen={findOpen.plan}
+              onTogglePlan={() => { if (!findOpen.plan) track("syt_find_opened", { which: "plan", from: "card" }); setFindOpen({ plan: !findOpen.plan }); }}
+              onAgree={() => track("syt_plan_agreed", { stall: a.stall })}
+            />
           </div>
         </div>
       </section>
@@ -504,18 +520,26 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
           ? <>Now try it with a <span className="kw">real salesperson</span>.</>
           : <>Book 20 minutes. We&rsquo;ll start from <span className="kw">this page</span>.</>}
         body={formKind === "challenge"
-          ? `You’ve seen what ${t.stall.problem} could be putting at risk. Give us one rep and 14 days on your own HubSpot. The coach reads their last eight weeks against their own normal, finds the one thing worth coaching, and drafts the plan with you.`
+          ? "One salesperson. One performance gap. 14 days. The coach reads their recent activity in your HubSpot, finds the one thing worth coaching, and tracks what changes."
           : "We’ll pick up where your page leaves off: where your deals stall, what’s at risk, and the number we’d measure with you."}
         aside={
           <div className="syt-challenge-aside">
             {formKind === "challenge" ? (
               <>
                 <div className="book-pts">
-                  <div><Icon.Check /><span>One rep, on your own HubSpot data</span></div>
-                  <div><Icon.Check /><span>A two-week plan, agreed with their manager</span></div>
-                  <div><Icon.Check /><span>An early signal by day 14, and the verdict a week later</span></div>
+                  <div><Icon.Check /><span>Free for 14 days, no commitment</span></div>
+                  <div><Icon.Check /><span>A coaching plan for that rep, agreed with their manager</span></div>
+                  <div><Icon.Check /><span>A before-and-after report: the early signal at day 14, the verdict a week later</span></div>
                 </div>
-                <p className="syt-challenge-note">Free · No commitment · HubSpot today, other CRMs on request</p>
+                <div className="syt-next">
+                  <span className="syt-next-h">What happens after you apply</span>
+                  <ol>
+                    <li>We reply within 24 hours.</li>
+                    <li>You connect HubSpot on a short call and choose the rep.</li>
+                    <li>The coach reads their last eight weeks, and the plan starts that week.</li>
+                  </ol>
+                </div>
+                <p className="syt-challenge-note">HubSpot today, other CRMs on request. If you record calls with Fathom, the coach reads those too.</p>
                 <p className="syt-alt">Rather see it first? <button type="button" className="syt-link" onClick={() => { setFormKind("demo"); track("syt_demo_opened"); }}>Book a 20-minute demo instead</button></p>
               </>
             ) : (
@@ -530,8 +554,8 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
           hideKnownEmail: true,
           context: `${formKind === "challenge" ? "14-day challenge" : "Demo"}, from See your team · ${summarise(a)}`,
           onSent: (lead) => {
-            identify(lead.email || sentTo, { ...personProps(a), name: lead.name || undefined, company: lead.company || personProps(a).company, team_size: lead.teamSize || undefined, crm: lead.crm || undefined });
-            track(formKind === "challenge" ? "syt_challenge_applied" : "syt_demo_requested", { campaign, unlocked, industry: a.industry, crm: lead.crm });
+            identify(lead.email || sentTo, { ...personProps(a), name: lead.name || undefined, company: lead.company || personProps(a).company, team_size: lead.teamSize || undefined, crm: lead.crm || undefined, call_recording: lead.calls || undefined });
+            track(formKind === "challenge" ? "syt_challenge_applied" : "syt_demo_requested", { campaign, unlocked, industry: a.industry, crm: lead.crm, calls: lead.calls || undefined });
           },
         }}
       />
@@ -859,7 +883,6 @@ function CostDetail({ a, onTweak }: { a: Answers; onTweak: (patch: Partial<Answe
       ) : (
         <p className="syt-how-note">PraiseLoop won&rsquo;t spot it sooner than you do. What changes is knowing why, and that&rsquo;s the next section.</p>
       )}
-      <QuarterDiagram today={q.today} />
     </div>
   );
 }
@@ -872,13 +895,11 @@ function QuarterDiagram({ today }: { today: number }) {
   const pct = (w: number) => `${pctOf(w)}%`;
   const span = (from: number, to: number) => ({ left: pct(from), width: pct(Math.min(SHOW_WEEKS, to) - from) });
   const edge = (w: number) => (pctOf(w) < 16 ? " at-l" : pctOf(w) > 84 ? " at-r" : "");
-  const planEnd = PL_WEEKS + PLAN_WEEKS;
-  const verdict = PL_WEEKS + VERDICT_WEEKS;
   return (
     <figure className="syt-qd">
       <figcaption className="syt-qd-note">
         Say Sam starts slipping in the first week of the quarter.
-        <span className="sr-only"> Today it&rsquo;s spotted around week {today}, then a 1:1 works out why. With PraiseLoop it&rsquo;s in the brief by week {PL_WEEKS}, the plan runs weeks {PL_WEEKS + 1} to {planEnd}, and &ldquo;Did it work?&rdquo; reads by week {verdict}.</span>
+        <span className="sr-only"> Today it&rsquo;s spotted around week {today}, then a 1:1 works out why. With PraiseLoop it&rsquo;s in the brief by week {PL_WEEKS}, the plan runs weeks {PL_WEEKS + 1} to {EARLY_WEEK} with an early signal when it ends, and the verdict reads in week {VERDICT_WEEK}.</span>
       </figcaption>
       <div className="syt-qd-chart" aria-hidden="true">
         <div className="syt-qd-row">
@@ -894,11 +915,12 @@ function QuarterDiagram({ today }: { today: number }) {
           <span className="syt-qd-name">PraiseLoop</span>
           <div className="syt-qd-track">
             <span className="seg qd-slip" style={span(0, PL_WEEKS)} />
-            <span className="seg qd-plan" style={span(PL_WEEKS, planEnd)}><em>Plan</em></span>
+            <span className="seg qd-plan" style={span(PL_WEEKS, EARLY_WEEK)}><em>Coach</em></span>
+            <span className="seg qd-measure" style={span(EARLY_WEEK, VERDICT_WEEK)}><em>Measure</em></span>
             <i className="mark qd-brief" style={{ left: pct(PL_WEEKS) }} />
-            <i className="mark qd-verdict" style={{ left: pct(verdict) }} />
-            <span className={`qd-lab qd-brief${edge(PL_WEEKS)}`} style={{ left: pct(PL_WEEKS) }}>In the brief · wk {PL_WEEKS}</span>
-            <span className={`qd-lab qd-verdict${edge(verdict)}`} style={{ left: pct(verdict) }}>Did it work? · wk {verdict}</span>
+            <i className="mark qd-verdict" style={{ left: pct(VERDICT_WEEK) }} />
+            <span className={`qd-lab qd-brief${edge(PL_WEEKS)}`} style={{ left: pct(PL_WEEKS) }}>Flagged · wk {PL_WEEKS}</span>
+            <span className={`qd-lab qd-verdict${edge(VERDICT_WEEK)}`} style={{ left: pct(VERDICT_WEEK) }}>Verdict · wk {VERDICT_WEEK}</span>
           </div>
         </div>
         <div className="syt-qd-row axis">
@@ -928,28 +950,61 @@ function ScenarioCard({ scenario }: { scenario: NonNullable<Team["scenario"]> })
   );
 }
 
-function DiagnosisCard({ t, open, setOpen, onOpen }: { t: Team; open: FindOpen; setOpen: (o: FindOpen) => void; onOpen: (which: keyof FindOpen) => void }) {
+/** Right of the number: when Sam's slip gets noticed, today and with PraiseLoop. */
+function TimelineCard({ today, plus }: { today: number; plus: boolean }) {
+  return (
+    <div className="syt-when-card">
+      <span className="syt-when-h">When a slip gets noticed</span>
+      <QuarterDiagram today={today} />
+      <ol className="syt-when-key">
+        <li><b>Detect</b> in the Monday brief by week {PL_WEEKS}{today > PL_WEEKS ? `, ${today - PL_WEEKS}${plus ? "+" : ""} ${today - PL_WEEKS === 1 ? "week" : "weeks"} sooner` : ""}</li>
+        <li><b>Coach</b> a two-week plan, agreed at the 1:1</li>
+        <li><b>Measure</b> an early signal at day 14, the verdict at day 21</li>
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * Sam's diagnosis: how far the number fell, what PraiseLoop checked (and ruled
+ * out), the one habit behind it, and the plan. The evidence is always shown.
+ */
+function Diagnosis({ t, planOpen, onTogglePlan, onAgree }: { t: Team; planOpen: boolean; onTogglePlan: () => void; onAgree: () => void }) {
+  const d = t.stall.drop;
   const warn = t.evidence.find(([, , tone]) => tone === "wn");
-  const toggle = (which: keyof FindOpen) => {
-    if (!open[which]) onOpen(which);
-    setOpen({ ...open, [which]: !open[which] });
-  };
   return (
     <div className="app rec syt-diag" id="find-card">
       <div className="app-top">
         <span className="av t">SA</span>
         <div>
           <div className="hello">Sam A. · {t.role}</div>
-          <div className="sub">{t.stall.kpi[0]}, below his own normal</div>
+          <div className="sub">{t.stall.kpi[0]}, against his own normal</div>
         </div>
         <ExampleData />
       </div>
-      <div className="rec-what">
-        <span className="rec-k">What&rsquo;s changed</span>
-        <p><b>{t.stall.changedLead}</b> {t.stall.changedRest}</p>
+      <div className="syt-drop">
+        <h3>{d.headline}</h3>
+        <div className="syt-drop-nums" aria-label={`${d.normal}, ${d.normalSub}, down to ${d.now}, ${d.nowSub}`}>
+          <span className="was"><b>{d.normal}</b><small>{d.normalSub}</small></span>
+          <Icon.Arrow />
+          <span className="now"><b>{d.now}</b><small>{d.nowSub}</small></span>
+        </div>
       </div>
-      <div className="syt-diag-row">
-        <span className="rec-k">What we found</span>
+      <div className="syt-checks">
+        <span className="rec-k">What PraiseLoop checked</span>
+        <ul>
+          {t.evidence.map(([k, v, tone]) => (
+            <li key={k} className={tone === "ok" ? "is-ok" : "is-off"}>
+              <span className="mk" aria-hidden="true">{tone === "ok" ? <Icon.Check /> : <Icon.X />}</span>
+              <span className="lab">{k}</span>
+              <b>{v}</b>
+              <span className="sr-only">{tone === "ok" ? " (in line with his normal)" : " (off his normal)"}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="syt-diag-row is-found">
+        <span className="rec-k">Coaching opportunity identified</span>
         <p>{t.stall.found}</p>
       </div>
       <div className="syt-diag-row is-fix">
@@ -957,31 +1012,90 @@ function DiagnosisCard({ t, open, setOpen, onOpen }: { t: Team; open: FindOpen; 
         <p>{t.stall.kit.habit}</p>
       </div>
       <div className="syt-diag-actions">
-        <button type="button" className="syt-diag-btn" aria-expanded={open.evidence} aria-controls="syt-evidence" onClick={() => toggle("evidence")}>
-          See the evidence <Icon.Chevron />
-        </button>
-        <button type="button" className="syt-diag-btn" aria-expanded={open.plan} aria-controls="syt-plan" onClick={() => toggle("plan")}>
-          Preview the coaching plan <Icon.Chevron />
+        <button type="button" className="syt-diag-btn" aria-expanded={planOpen} aria-controls="syt-plan" onClick={onTogglePlan}>
+          Preview Sam&rsquo;s coaching plan <Icon.Chevron />
         </button>
       </div>
-      {open.evidence && (
-        <div className="panel evidence syt-in" id="syt-evidence">
-          <div className="panel-h"><span>The evidence</span><span className="sub">From your CRM and calls</span></div>
-          {t.evidence.map(([k, v, tone]) => <div className="ev" key={k}><span>{k}</span><b className={tone}>{v}</b></div>)}
-        </div>
-      )}
-      {open.plan && (
+      {planOpen && (
         <div className="syt-in" id="syt-plan">
           <PlanCoach
             label="Recommended plan · 2 weeks"
             text={t.stall.plan}
             primary="Agree plan"
             done="Agreed. Sam has the plan"
+            onDone={onAgree}
             why={warn ? <>Because of this: {warn[0].toLowerCase()}, {warn[1]}. The plan works on that one habit and nothing else.</> : null}
           />
         </div>
       )}
       <div className="rec-foot"><Icon.Check /> Tracked against Sam&rsquo;s own last eight weeks.</div>
+    </div>
+  );
+}
+
+/**
+ * "Did it work?": the habit and the number it moved, before and after, with
+ * sample sizes, and a chart drawn to scale from the same numbers. Weekly
+ * points: his normal, the dip (flagged, plan starts), two plan weeks, then
+ * the verdict a week later.
+ */
+function Outcome({ t, play = 0 }: { t: Team; play?: number }) {
+  const { did, moved, planShort } = t.stall;
+  const { normal: n, from: f, to } = moved.series;
+  const vals = [n, n * 1.03, n * 0.97, n * 1.01, n - (n - f) * 0.5, f, f + (to - f) * 0.35, f + (to - f) * 0.75, to];
+  const lo = Math.min(...vals);
+  const hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.18 || 1;
+  const top = 34;
+  const bottom = 138;
+  const y = (v: number) => bottom - ((v - (lo - pad)) / (hi + 2 * pad - lo) * (bottom - top));
+  const x = (i: number) => 40 + i * 50;
+  const pts = vals.map((v, i) => `${x(i)},${y(v).toFixed(1)}`).join(" ");
+  const endY = y(to);
+  const normY = y(n);
+  const unit = moved.to.endsWith("%") ? "%" : "";
+  const sample = (v: string, nn: string) => <>{v}{nn ? <small>{nn}</small> : null}</>;
+  return (
+    <div className="syt-outcome">
+      <div className="syt-outcome-h">
+        <span className="av t">SA</span>
+        <div>
+          <div className="hello">Sam A. · Did it work?</div>
+          <div className="sub">Plan: {planShort}</div>
+        </div>
+        <ExampleData />
+      </div>
+      <table className="syt-ba">
+        <thead><tr><th scope="col"><span className="sr-only">Measure</span></th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row"><span className="k">The habit</span>{did.sub}</th>
+            <td>{sample(did.from, did.fromN)}</td>
+            <td className="up">{sample(did.to, did.toN)}</td>
+          </tr>
+          <tr>
+            <th scope="row"><span className="k">The number it moved</span>{moved.sub}</th>
+            <td>{sample(moved.from, moved.fromN)}</td>
+            <td className="up">{sample(moved.to, moved.toN)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <svg key={play} className="syt-chart" viewBox="0 0 480 170" role="img" aria-label={`Sam, ${moved.sub}: around his normal of ${n}${unit}, down to ${f}${unit}, then ${to}${unit} by the verdict.`}>
+        <rect x="290" y="14" width="100" height="126" className="c-plan" />
+        <text x="296" y="28" className="c-tag">PLAN · 2 WEEKS</text>
+        <line x1="30" y1={normY} x2="470" y2={normY} className="c-norm" />
+        <text x="34" y={normY - 7} className="c-lab">{moved.normal}</text>
+        <polyline points={pts} pathLength={1} className="c-line" />
+        <circle cx={x(5)} cy={y(f)} r="4.5" className="c-flag" />
+        <circle cx={x(8)} cy={endY} r="5.5" className="c-end" />
+        <text x={x(8) - 6} y={endY - 11} textAnchor="end" className="c-val">{moved.to}</text>
+        <line x1="30" y1="148" x2="470" y2="148" className="c-axis" />
+        <text x="40" y="164" className="c-tick">His normal</text>
+        <text x={x(5)} y="164" textAnchor="middle" className="c-tick">Flagged</text>
+        <text x={x(7)} y="164" textAnchor="middle" className="c-tick">Day 14</text>
+        <text x={x(8)} y="164" textAnchor="end" className="c-tick">Day 21</text>
+      </svg>
+      <p className="syt-outcome-foot"><Icon.Check /> {MEASURE_SAY} <span className="muted">Illustrative outcome.</span></p>
     </div>
   );
 }
@@ -1042,7 +1156,7 @@ function CoachCard({
 }
 
 /** A plan card: the primary button agrees/starts it, "Why this?" shows the reason. */
-function PlanCoach({ label, text, primary, done, why }: { label?: string; text: string; primary: string; done: string; why: React.ReactNode }) {
+function PlanCoach({ label, text, primary, done, why, onDone }: { label?: string; text: string; primary: string; done: string; why: React.ReactNode; onDone?: () => void }) {
   const [isDone, setDone] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   return (
@@ -1050,7 +1164,7 @@ function PlanCoach({ label, text, primary, done, why }: { label?: string; text: 
       label={label}
       text={text}
       primary={isDone ? <><Icon.Check /> {done}</> : primary}
-      onPrimary={() => setDone(true)}
+      onPrimary={() => { if (!isDone) onDone?.(); setDone(true); }}
       primaryPressed={isDone}
       secondary="Why this?"
       onSecondary={() => setShowWhy((v) => !v)}
@@ -1202,7 +1316,7 @@ function FullBrief({ t, tab, setTab }: { t: Team; tab: TabId; setTab: (id: TabId
             aria-controls="syt-panel"
             tabIndex={tab === x.id ? 0 : -1}
             className={`syt-tab${tab === x.id ? " on" : ""}`}
-            onClick={() => { setTab(x.id); track("syt_tab", { tab: x.id }); }}
+            onClick={() => { setTab(x.id); track("syt_tab", { tab: x.id }); if (x.id === "diw") track("syt_outcome_viewed", { from: "tab" }); }}
           >
             {x.label}
           </button>
@@ -1210,7 +1324,7 @@ function FullBrief({ t, tab, setTab }: { t: Team; tab: TabId; setTab: (id: TabId
       </div>
       <div className="syt-panel" role="tabpanel" id="syt-panel" aria-labelledby={`syt-tab-${tab}`} tabIndex={0}>
         {tab === "team" && <TeamTab t={t} />}
-        {tab === "diw" && <DidItWork d={diwFor(t)} />}
+        {tab === "diw" && <Outcome t={t} />}
         {tab === "rep" && <RepTab t={t} />}
       </div>
     </>
@@ -1301,7 +1415,7 @@ function KitTab({ t }: { t: Team }) {
           <div>
             <h4>How to measure improvement</h4>
             <p>First the habit: <b>{k.behaviour}</b>. Then the number it should move: <b>{k.outcome}</b>.</p>
-            <p>Look for an early signal after two weeks and a verdict at three. If it didn&rsquo;t move, try a different habit, not more of the same.</p>
+            <p>{MEASURE_SAY} If it didn&rsquo;t move, try a different habit, not more of the same.</p>
           </div>
         </li>
       </ol>
@@ -1351,8 +1465,8 @@ function RepTab({ t }: { t: Team }) {
           why={<>{t.stall.changedLead} {t.stall.changedRest}</>}
         />
         <div className="mini note">
-          <span className="lab">Your plan · day 3 of 10</span>
-          <div>Agreed with your manager. Today: {t.stall.todayStep}</div>
+          <span className="lab">Your plan · 10 working days</span>
+          <div>Agreed with your manager. First step: {t.stall.todayStep}</div>
         </div>
       </div>
       <div className="syt-rep-copy">
@@ -1362,24 +1476,4 @@ function RepTab({ t }: { t: Team }) {
       </div>
     </div>
   );
-}
-
-function diwFor(t: Team): DiwData {
-  const { did, moved, planShort } = t.stall;
-  return {
-    initials: "SA",
-    name: "Sam A.",
-    plan: planShort,
-    didLabel: did.label,
-    didFrom: did.from,
-    didTo: did.to,
-    didSub: did.sub,
-    movedFrom: moved.from,
-    movedTo: moved.to,
-    movedSub: moved.sub,
-    chartLabel: `Sam, ${moved.sub}: around his normal, then a dip, then ${moved.to} after the plan started`,
-    normalLabel: moved.normal,
-    points: "40,98 80,92 120,100 160,94 200,116 240,120 280,108 320,96 360,84 400,74 440,66",
-    endY: 66,
-  };
 }

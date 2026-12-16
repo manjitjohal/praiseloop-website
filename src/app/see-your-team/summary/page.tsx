@@ -6,6 +6,7 @@ import "./summary.css";
 import { formatMoney } from "@/lib/roi";
 import {
   INDUSTRIES,
+  MEASURE_SAY,
   MOTIONS,
   PL_WEEKS,
   SIZES,
@@ -114,7 +115,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
               <li><b>Check your CRM.</b> {s.kit.find[0]}</li>
               <li><b>Open the 1:1</b> with what&rsquo;s working, then ask: &ldquo;{s.question}&rdquo;</li>
               <li><b>Agree one habit for 14 days:</b> the recommended coaching, ticked off every working day. {s.kit.track}</li>
-              <li><b>Measure it twice.</b> The habit: {s.kit.behaviour.toLowerCase()}. The number it should move: {s.kit.outcome.toLowerCase()}. An early signal at two weeks, a verdict at three.</li>
+              <li><b>Measure it twice.</b> The habit: {s.kit.behaviour.toLowerCase()}. The number it should move: {s.kit.outcome.toLowerCase()}. {MEASURE_SAY}</li>
             </ol>
           </div>
         </section>

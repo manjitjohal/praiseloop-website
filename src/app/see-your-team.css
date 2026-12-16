@@ -87,7 +87,19 @@
 .pl .syt-mini-c .syt-sk{height:9px;margin:4px 0}
 
 /* ── 2. The result: one number ───────────────────────── */
-.pl .syt-result-head{display:flex;flex-direction:column;gap:14px;max-width:920px}
+/* two columns: the number and what to do next on the left, when a slip gets noticed on the right */
+.pl .syt-result-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,0.9fr);gap:40px;align-items:center}
+.pl .syt-result-head{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pl .syt-when{position:relative;border-radius:22px;min-width:0}
+.pl .syt-when-card{display:flex;flex-direction:column;gap:12px;padding:22px 22px 18px;border-radius:22px;background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow-card)}
+.pl .syt-when-h{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pl .syt-when-key{list-style:none;margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45;color:var(--muted)}
+.pl .syt-when-key b{display:inline-block;min-width:64px;color:var(--ink)}
+.pl .syt-when-key li:nth-child(1) b{color:var(--orange-ink)}
+.pl .syt-when-key li:nth-child(2) b{color:var(--teal)}
+.pl .syt-when-key li:nth-child(3) b{color:var(--teal-dark)}
+.pl .syt-when .syt-qd-row{grid-template-columns:78px minmax(0,1fr)}
+.pl .syt-when .syt-qd-tail{margin-left:90px}
 .pl .syt-headline{position:relative;border-radius:22px;align-self:flex-start}
 .pl .syt-result-head h1{display:flex;flex-direction:column;gap:6px}
 .pl .syt-big{font-size:clamp(40px,8vw,92px);white-space:nowrap;font-weight:800;letter-spacing:-0.045em;line-height:1;color:var(--behind);font-variant-numeric:tabular-nums}
@@ -97,9 +109,8 @@
 .pl .syt-result-actions .btn{min-height:50px;font-size:16px;cursor:pointer}
 .pl .syt-result-actions .btn .ico{width:18px;height:18px}
 .pl .syt-result-actions .btn-ghost[aria-expanded="true"] .ico{transform:rotate(180deg)}
-.pl .syt-summary{font-size:14px;line-height:1.55;color:var(--muted);max-width:760px}
 
-.pl .syt-answers{display:flex;flex-direction:column;gap:10px}
+.pl .syt-answers{display:flex;flex-direction:column;gap:10px;margin-top:22px}
 .pl .syt-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .pl .syt-restart{min-height:44px;font-size:14.5px;gap:6px}
 .pl .syt-restart .ico{width:15px;height:15px}
@@ -175,6 +186,7 @@
 .pl .syt-qd .seg.qd-slip{background:var(--behind-bg);color:var(--behind);border-radius:10px 0 0 10px}
 .pl .syt-qd .seg.qd-why{background:var(--line);color:var(--ink-2)}
 .pl .syt-qd .seg.qd-plan{background:var(--teal);color:var(--on-dark)}
+.pl .syt-qd .seg.qd-measure{background:var(--mint);color:var(--teal-dark);border-radius:0 10px 10px 0}
 .pl .syt-qd .mark{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line-strong)}
 .pl .syt-qd .mark.qd-today{background:var(--behind)}
 .pl .syt-qd .mark.qd-brief{background:var(--orange)}
@@ -196,7 +208,32 @@
 .pl .syt-scenario ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .pl .syt-scenario li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;font-size:15.5px;line-height:1.45;color:var(--ink-2)}
 .pl .syt-scenario li .ico{width:18px;height:18px;margin-top:2px;color:var(--teal)}
+/* the diagnosis: the drop first and biggest, then what was checked (and ruled out), then the habit */
+.pl .syt-drop{display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:16px;background:var(--bg);border:1px solid var(--line)}
+.pl .syt-drop h3{font-size:clamp(20px,2vw,24px);line-height:1.25;letter-spacing:-0.01em}
+.pl .syt-drop-nums{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pl .syt-drop-nums > .ico{width:22px;height:22px;color:var(--soft)}
+.pl .syt-drop-nums span{display:flex;flex-direction:column;gap:2px}
+.pl .syt-drop-nums b{font-size:clamp(34px,3.6vw,44px);font-weight:800;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums}
+.pl .syt-drop-nums .was b{color:var(--muted)}
+.pl .syt-drop-nums .now b{color:var(--behind)}
+.pl .syt-drop-nums small{font-size:13px;font-weight:600;color:var(--muted)}
+.pl .syt-checks{padding:14px 16px;border-radius:16px;background:var(--bg);border:1px solid var(--line)}
+.pl .syt-checks ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.pl .syt-checks li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line-soft);font-size:15px}
+.pl .syt-checks li:first-child{border-top:0}
+.pl .syt-checks .mk{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.pl .syt-checks .mk .ico{width:13px;height:13px;stroke-width:3}
+.pl .syt-checks .is-ok .mk{background:var(--green-bg);color:var(--green)}
+.pl .syt-checks .is-off .mk{background:var(--behind-bg);color:var(--behind)}
+.pl .syt-checks .is-ok .lab{color:var(--muted)}
+.pl .syt-checks .is-off .lab{color:var(--ink);font-weight:700}
+.pl .syt-checks b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pl .syt-checks .is-ok b{color:var(--green)}
+.pl .syt-checks .is-off b{color:var(--behind)}
 .pl .syt-diag-row{padding:12px 16px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.pl .syt-diag-row.is-found{border-color:var(--behind-bg);background:var(--behind-bg)}
+.pl .syt-diag-row.is-found .rec-k{color:var(--behind)}
 .pl .syt-diag-row p{margin-top:4px;font-size:16px;line-height:1.45;font-weight:600;color:var(--ink)}
 .pl .syt-diag-row.is-fix{background:var(--teal-dark);border-color:var(--teal-dark)}
 .pl .syt-diag-row.is-fix .rec-k{color:var(--teal-pale)}
@@ -261,6 +298,37 @@
 .pl .syt-team{display:flex;flex-direction:column;gap:14px;max-width:820px}
 .pl .syt-more{padding:10px 0;border-top:1px solid var(--line-soft);font-size:13px;color:var(--muted)}
 .pl .rec-foot .ico{width:16px;height:16px;stroke-width:2.6;color:var(--teal)}
+/* "Did it work?": before and after with sample sizes, and the chart drawn to scale */
+.pl .syt-outcome{display:flex;flex-direction:column;gap:14px;max-width:760px;padding:20px;border-radius:22px;background:var(--warm);border:1px solid var(--line)}
+.pl .syt-outcome-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pl .syt-outcome-h .hello{font-weight:800;font-size:17px}
+.pl .syt-outcome-h .sub{font-size:13.5px;color:var(--muted)}
+.pl .syt-outcome-h .example{margin-left:auto}
+.pl .syt-ba{width:100%;border-collapse:separate;border-spacing:0;background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pl .syt-ba th,.pl .syt-ba td{padding:12px 14px;border-top:1px solid var(--line-soft);text-align:left;vertical-align:middle}
+.pl .syt-ba thead th{border-top:0;padding-top:10px;padding-bottom:8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pl .syt-ba thead th:not(:first-child),.pl .syt-ba td{text-align:right;width:22%}
+.pl .syt-ba tbody th{font-size:14.5px;font-weight:600;line-height:1.4;color:var(--ink-2)}
+.pl .syt-ba tbody th .k{display:block;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--teal)}
+.pl .syt-ba td{font-size:22px;font-weight:800;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.pl .syt-ba td.up{color:var(--teal-dark)}
+.pl .syt-ba td small{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:var(--muted)}
+.pl .syt-chart{width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:16px}
+.pl .syt-chart .c-plan{fill:var(--mint)}
+.pl .syt-chart .c-tag{font-size:10.5px;font-weight:800;fill:var(--teal-dark);letter-spacing:.04em}
+.pl .syt-chart .c-norm{stroke:var(--soft);stroke-dasharray:5 5}
+.pl .syt-chart .c-lab{font-size:11px;fill:var(--muted)}
+.pl .syt-chart .c-line{fill:none;stroke:var(--teal);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:sytDraw 1.4s var(--ease-out) .15s forwards}
+.pl .syt-chart .c-flag{fill:var(--behind);stroke:var(--bg);stroke-width:2}
+.pl .syt-chart .c-end{fill:var(--orange);stroke:var(--bg);stroke-width:2;opacity:0;animation:sytFade .3s var(--ease-out) 1.4s forwards}
+.pl .syt-chart .c-val{font-size:13px;font-weight:800;fill:var(--ink);opacity:0;animation:sytFade .3s var(--ease-out) 1.5s forwards}
+.pl .syt-chart .c-axis{stroke:var(--line)}
+.pl .syt-chart .c-tick{font-size:10.5px;fill:var(--muted)}
+@keyframes sytDraw{to{stroke-dashoffset:0}}
+@keyframes sytFade{to{opacity:1}}
+.pl .syt-outcome-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--teal-dark)}
+.pl .syt-outcome-foot .ico{width:15px;height:15px;stroke-width:2.6}
+.pl .syt-outcome-foot .muted{font-weight:500;color:var(--muted)}
 .pl .syt-rep{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:32px;align-items:center}
 .pl .syt-rep .app.narrow{margin-inline:0}
 .pl .syt-rep-copy{display:flex;flex-direction:column;gap:12px}
@@ -335,7 +403,10 @@
 
 /* ── the challenge, with a demo as the other way in ──── */
 .pl .syt-challenge-aside{display:flex;flex-direction:column;gap:14px;margin-top:8px}
-.pl .syt-challenge-note{font-size:14.5px;font-weight:700;color:var(--teal-dark)}
+.pl .syt-challenge-note{font-size:14px;line-height:1.5;color:var(--muted)}
+.pl .syt-next{padding:14px 16px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.pl .syt-next-h{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--teal)}
+.pl .syt-next ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:15px;line-height:1.45;color:var(--ink-2)}
 .pl .syt-alt{font-size:15px;color:var(--muted)}
 .pl .syt-alt .syt-link{min-height:0;padding:0;font-size:15px;text-decoration:underline;text-underline-offset:3px}
 .pl .syt-roi{font-size:14.5px;color:var(--muted)}
@@ -346,6 +417,7 @@
   .pl .syt-preview{display:none}
   .pl .syt-mini{display:grid}
   .pl .syt-find.has-scenario{grid-template-columns:minmax(0,1fr)}
+  .pl .syt-result-grid{grid-template-columns:minmax(0,1fr);gap:28px}
   .pl .syt-gate{grid-template-columns:minmax(0,1fr);padding:28px}
 }
 @media (max-width:760px){.pl .syt-rep{grid-template-columns:minmax(0,1fr)}}
@@ -391,6 +463,8 @@
 
 @media (prefers-reduced-motion:reduce){
   .pl .syt-in,.pl .syt-edit,.pl .syt-hl{animation:none}
+  .pl .syt-chart .c-line{animation:none;stroke-dashoffset:0}
+  .pl .syt-chart .c-end,.pl .syt-chart .c-val{animation:none;opacity:1}
   .pl .syt-fresh::after{animation:none;display:none}
   .pl .coach button.cbtn.syt-nudge{animation:none}
   .pl .syt-choice,.pl .syt-choice .ico,.pl .syt-chip .ico,.pl button.syt-chip,.pl .syt-how summary .ico,.pl .syt-diag-btn .ico{transition:none}
