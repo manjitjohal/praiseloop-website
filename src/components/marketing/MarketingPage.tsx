@@ -11,6 +11,8 @@ type Cta = {
   eyebrow?: string | null;
   /** Replaces the three default "what you'll get" points. */
   aside?: React.ReactNode;
+  /** The section's anchor. Defaults to "demo". */
+  id?: string;
 };
 
 const DEFAULT_CTA: Cta = {
@@ -22,9 +24,9 @@ const DEFAULT_CTA: Cta = {
  * The closing call to action that ends every marketing page: the pitch on
  * the left, the real demo form (posts to /api/demo) on the right.
  */
-export function DemoCta({ title, body, form, eyebrow = "Book a demo", aside }: Cta) {
+export function DemoCta({ title, body, form, eyebrow = "Book a demo", aside, id = "demo" }: Cta) {
   return (
-    <section id="demo" className="warm">
+    <section id={id} className="warm">
       <div className="container book">
         <div className="book-copy">
           {eyebrow && <span className="eyebrow">{eyebrow}</span>}
@@ -47,16 +49,18 @@ export function DemoCta({ title, body, form, eyebrow = "Book a demo", aside }: C
 /**
  * Nav, page sections, closing call to action and footer. Styled by site.css
  * under `.pl`. `cta={null}` drops the closing band (the demo page itself).
+ * `campaign` is for paid-ad landing pages: the logo and nothing to wander off
+ * to, and a footer with only the legal links.
  */
-export default function MarketingPage({ children, cta = DEFAULT_CTA }: { children: React.ReactNode; cta?: Cta | null }) {
+export default function MarketingPage({ children, cta = DEFAULT_CTA, campaign = false }: { children: React.ReactNode; cta?: Cta | null; campaign?: boolean }) {
   return (
     <div className="pl">
-      <SiteHeader />
+      <SiteHeader minimal={campaign} />
       <main>
         {children}
         {cta && <DemoCta {...cta} />}
       </main>
-      <SiteFooter />
+      <SiteFooter minimal={campaign} />
     </div>
   );
 }

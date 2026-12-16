@@ -3,10 +3,12 @@
  * and the sample page built from them. Pure data, shared by the page and by
  * /api/see-your-team, which emails the same content.
  *
- * Every claim here must match the shipped product (coach-led, Nov 2026): the
+ * Every claim here must match the shipped product (coach-led, Dec 2026): the
  * Monday brief, two-week plans the manager agrees, "Did it work?" against each
- * rep’s own last eight weeks. No coins, rewards or Slack/Teams. The reps and
- * numbers are made up and labelled "Illustrative" wherever they show.
+ * rep’s own last eight weeks, HubSpot and Fathom as the live sources. No coins,
+ * rewards or Slack/Teams. The reps and numbers are made up and labelled
+ * "Illustrative" wherever they show. Money is "at risk", never "lost" or "won
+ * back": spotting a slip sooner doesn't recover a week by itself.
  */
 
 import { formatMoney, type Currency } from "./roi";
@@ -15,15 +17,16 @@ export type Motion = "outbound" | "inbound" | "field" | "account";
 export type Stall = "meetings" | "qualify" | "proposal" | "nextstep";
 export type Spot = "week" | "fortnight" | "month" | "quarter";
 export type Size = "s" | "m" | "l" | "xl";
+export type Industry = "any" | "recruitment" | "software" | "property" | "automotive";
 
 /**
  * `deal` is an average deal size in `cur`. `dpm` is deals a rep closes in a
  * normal month; 0 means "use the default for how the team sells".
  */
-export type Answers = { site: string; motion: Motion; stall: Stall; spot: Spot; size: Size; cur: Currency; deal: number; dpm: number };
+export type Answers = { site: string; motion: Motion; stall: Stall; spot: Spot; size: Size; cur: Currency; deal: number; dpm: number; industry: Industry };
 
 /** Fallbacks for anything missing or invalid (e.g. a hand-edited URL). */
-export const DEFAULTS: Answers = { site: "", motion: "outbound", stall: "proposal", spot: "month", size: "m", cur: "GBP", deal: 12_000, dpm: 0 };
+export const DEFAULTS: Answers = { site: "", motion: "outbound", stall: "proposal", spot: "month", size: "m", cur: "GBP", deal: 12_000, dpm: 0, industry: "any" };
 
 /* ── Deal size (prices the slip) ───────────────────────── */
 
@@ -38,6 +41,14 @@ export const DEAL_PRESETS: Record<Currency, { label: string; value: number }[]> 
   AED: [{ label: "Under AED 20k", value: 12_000 }, { label: "AED 20k to 75k", value: 45_000 }, { label: "AED 75k to 200k", value: 130_000 }, { label: "Over AED 200k", value: 300_000 }],
 };
 export const DEAL_MAX = 100_000_000;
+
+/** Tap-to-pick bands for deals a rep closes a month; the value is each band's working figure. */
+export const DPM_BANDS: { label: string; value: number }[] = [
+  { label: "1 to 2", value: 1.5 },
+  { label: "3 to 5", value: 4 },
+  { label: "6 to 10", value: 8 },
+  { label: "11 or more", value: 12 },
+];
 
 export const QUARTER_WEEKS = 13;
 
@@ -54,11 +65,11 @@ export const VERDICT_WEEKS = 3;
 /* ── The questions ─────────────────────────────────────── */
 
 /** `dpm`: deals a rep closes in a normal month, a starting figure the visitor can change. */
-export const MOTIONS: Record<Motion, { label: string; role: string; activity: string; dpm: number }> = {
-  outbound: { label: "Outbound new business", role: "Account executive", activity: "calls", dpm: 3 },
-  inbound: { label: "Inbound leads", role: "Account executive", activity: "calls", dpm: 4 },
-  field: { label: "Field sales", role: "Field sales rep", activity: "visits", dpm: 5 },
-  account: { label: "Account management", role: "Account manager", activity: "client calls", dpm: 4 },
+export const MOTIONS: Record<Motion, { label: string; short: string; role: string; activity: string; dpm: number }> = {
+  outbound: { label: "Outbound new business", short: "Outbound", role: "Account executive", activity: "calls", dpm: 3 },
+  inbound: { label: "Inbound leads", short: "Inbound", role: "Account executive", activity: "calls", dpm: 4 },
+  field: { label: "Field sales", short: "Field sales", role: "Field sales rep", activity: "visits", dpm: 5 },
+  account: { label: "Account management", short: "Account mgmt", role: "Account manager", activity: "client calls", dpm: 4 },
 };
 
 export const SPOTS: Record<Spot, { label: string; weeks: number; when: string; how: string }> = {
@@ -81,6 +92,12 @@ type Evidence = [label: string, value: string, tone: "ok" | "wn"];
 
 type StallContent = {
   label: string;
+  /** A few words, for the phone's mini brief. */
+  short: string;
+  /** The one finding the coach would lead with, about Sam. */
+  found: string;
+  /** What the 14-day plan helps the team do, for the email gate. */
+  goal: string;
   /** The first sign, in the "Today" lane. */
   slipStart: string;
   kpi: [label: string, value: string, delta: string];
@@ -113,6 +130,9 @@ type StallContent = {
 export const STALLS: Record<Stall, StallContent> = {
   meetings: {
     label: "Getting first meetings",
+    short: "First meetings",
+    found: "9 of Sam’s last 14 replies waited more than a day for an answer.",
+    goal: "turn more replies into first meetings",
     slipStart: "Sam books fewer first meetings than usual.",
     kpi: ["Meetings booked", "31", "-9 on normal"],
     coach: "The pipeline is thin at the top, not further down. Sam is booking fewer first meetings than his own normal, though his activity hasn’t dropped. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
@@ -156,6 +176,9 @@ export const STALLS: Record<Stall, StallContent> = {
   },
   qualify: {
     label: "First meeting to opportunity",
+    short: "Qualifying",
+    found: "On 7 of Sam’s last 10 first calls, timeline didn’t come up.",
+    goal: "turn more first meetings into real opportunities",
     slipStart: "Fewer of Sam’s first meetings turn into opportunities.",
     kpi: ["First meeting to qualified", "31%", "-9 pts on normal"],
     coach: "Meetings are happening; fewer of them go anywhere. Sam is qualifying fewer first meetings than his own normal. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
@@ -199,8 +222,11 @@ export const STALLS: Record<Stall, StallContent> = {
   },
   proposal: {
     label: "After the proposal goes out",
+    short: "Proposals",
+    found: "6 of Sam’s last 9 proposals went out with no decision call booked.",
+    goal: "convert more proposals into closed deals",
     slipStart: "Sam’s proposals stop closing at his usual rate.",
-    kpi: ["Proposal to close", "22%", "-5 pts on normal"],
+    kpi: ["Proposal to close", "31%", "-5 pts on normal"],
     coach: "Proposals are stalling, not pipeline. Sam is closing fewer proposals than his own normal. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
     gap: "Conversion at proposal: 2 of 9 closed, against about 4 in 10. Plan ready.",
     changedLead: "Proposals closed: 2 of his last 9.",
@@ -242,6 +268,9 @@ export const STALLS: Record<Stall, StallContent> = {
   },
   nextstep: {
     label: "Deals drifting, no next step",
+    short: "Next steps",
+    found: "7 of Sam’s last 12 calls ended without an agreed next step.",
+    goal: "keep every deal moving with a dated next step",
     slipStart: "Sam’s deals start drifting without a dated next step.",
     kpi: ["Deals with a next step", "71%", "-12 pts on normal"],
     coach: "Deals are drifting, not disappearing. Sam has more deals with no dated next step than his own normal. I’ve drafted a two-week plan. Nothing here needs a 1:1 yet.",
@@ -289,6 +318,118 @@ function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/* ── Industry packs: the same stall, in their trade's words ── */
+
+/**
+ * Hand-written, not generated, so every line stays something the coach can
+ * read from a CRM (and, where calls are recorded, from Fathom). Picked by the
+ * ad's link (`?ind=recruitment`) or the Industry chip on the result; "any"
+ * shows no scenario. Shown as an illustrative scenario beside Sam's example.
+ */
+type Scenario = { headline: string; lookFor: [string, string, string] };
+
+export const INDUSTRIES: Record<Industry, { label: string; business: string; role: string; scenarios: Record<Stall, Scenario> | null }> = {
+  any: { label: "Any sales team", business: "", role: "", scenarios: null },
+  recruitment: {
+    label: "Recruitment",
+    business: "a recruitment business",
+    role: "Recruitment consultant",
+    scenarios: {
+      meetings: {
+        headline: "Your consultant is getting replies from hiring managers, but fewer of them turn into a first client meeting.",
+        lookFor: ["How quickly each reply gets an answer", "Whether the first message offers times to meet", "Which sectors and roles the replies come from"],
+      },
+      qualify: {
+        headline: "Your consultant is meeting hiring managers, but fewer of those meetings turn into a live role to work on.",
+        lookFor: ["Whether hiring urgency and a start date came up in the meeting", "Whether fees and terms were raised before it ended", "Whether a follow-up was booked before they left"],
+      },
+      proposal: {
+        headline: "Your consultant is securing client meetings but struggling to convert them into signed terms.",
+        lookFor: ["Whether hiring urgency was established before the terms went out", "Whether the fee was agreed in the meeting or left to the email", "Whether a follow-up call was booked before the meeting ended"],
+      },
+      nextstep: {
+        headline: "Your consultant’s live roles are going quiet, with no agreed next step with the client.",
+        lookFor: ["Roles with no client contact in the last 14 days", "Whether each client call ends with interview dates or feedback agreed", "Shortlists still waiting on client feedback"],
+      },
+    },
+  },
+  software: {
+    label: "Software",
+    business: "a software company",
+    role: "Account executive",
+    scenarios: {
+      meetings: {
+        headline: "Your rep is getting replies, but fewer of them turn into a booked demo.",
+        lookFor: ["How quickly each reply gets an answer", "Whether the first reply offers times for a demo", "Which accounts and job titles are replying"],
+      },
+      qualify: {
+        headline: "Your rep is running plenty of demos, but fewer of them turn into a real evaluation.",
+        lookFor: ["Whether the buyer’s problem and timeline came up on the demo", "Whether anyone beyond the first contact was involved", "Whether a technical session was booked before the call ended"],
+      },
+      proposal: {
+        headline: "Your rep’s proposals are going out after the evaluation, but fewer of them get signed.",
+        lookFor: ["Whether the decision-maker has been on a call", "Whether security and IT review started before the proposal", "Whether a decision date was agreed before the proposal went out"],
+      },
+      nextstep: {
+        headline: "Your rep’s deals are stalling mid-evaluation, with no dated next step.",
+        lookFor: ["Deals with no activity in the last 14 days", "Whether each call ends with a dated next step", "Deals where only one person on the buyer’s side is engaged"],
+      },
+    },
+  },
+  property: {
+    label: "Property",
+    business: "a property business",
+    role: "Sales negotiator",
+    scenarios: {
+      meetings: {
+        headline: "Your negotiator is getting enquiries, but fewer of them turn into a booked viewing.",
+        lookFor: ["How quickly each enquiry gets an answer", "Whether the first reply offers viewing times", "Which listings the enquiries come from"],
+      },
+      qualify: {
+        headline: "Your negotiator is booking viewings, but fewer of them lead to an offer.",
+        lookFor: ["Whether budget, timing and finance were logged before the viewing", "Viewings with no follow-up call logged within a day", "Whether a second viewing was booked"],
+      },
+      proposal: {
+        headline: "Your negotiator is getting offers in, but fewer of them are agreed and moving.",
+        lookFor: ["Whether the buyer’s position and finance were checked before the offer went forward", "Whether a call was booked to talk the offer through", "How long offers sit before anyone follows up"],
+      },
+      nextstep: {
+        headline: "Your negotiator’s applicants are going quiet, with no next viewing or call booked.",
+        lookFor: ["Applicants with no contact in the last 14 days", "Whether each viewing ends with an agreed next step", "Applicants who haven’t been sent a new listing"],
+      },
+    },
+  },
+  automotive: {
+    label: "Car sales",
+    business: "a car dealership",
+    role: "Sales executive",
+    scenarios: {
+      meetings: {
+        headline: "Your sales executive is getting enquiries, but fewer of them turn into a booked test drive.",
+        lookFor: ["How quickly each online enquiry gets an answer", "Whether the first reply offers test drive times", "Which models and sources the enquiries come from"],
+      },
+      qualify: {
+        headline: "Your sales executive is booking test drives, but fewer of them turn into a quote.",
+        lookFor: ["Whether part-exchange and finance were logged after the test drive", "Test drives with no follow-up logged within a day", "Whether a quote appointment was booked before the customer left"],
+      },
+      proposal: {
+        headline: "Your sales executive is sending quotes, but fewer customers are signing.",
+        lookFor: ["Whether a finance follow-up was booked after the quote", "Whether the part-exchange value was agreed before the quote went out", "How long quotes wait for a first follow-up"],
+      },
+      nextstep: {
+        headline: "Your sales executive’s prospects are going cold, with no next step booked.",
+        lookFor: ["Prospects with no contact in the last 14 days", "Whether each visit ends with a dated follow-up", "Prospects waiting on a finance decision"],
+      },
+    },
+  },
+};
+
+/** The scenario for their industry and stall, or null for "any sales team". */
+export function scenarioFor(a: Answers): (Scenario & { business: string }) | null {
+  const ind = INDUSTRIES[a.industry];
+  return ind.scenarios ? { ...ind.scenarios[a.stall], business: ind.business } : null;
+}
+
 /* ── Parsing, sanitising and the URL ───────────────────── */
 
 const pick = <T extends string>(v: unknown, allowed: Record<T, unknown>, fallback: T): T =>
@@ -311,14 +452,28 @@ export function sanitizeAnswers(raw: unknown): Answers {
     cur,
     deal: Number.isFinite(deal) ? Math.round(Math.min(DEAL_MAX, Math.max(0, deal))) : DEAL_PRESETS[cur][1].value,
     dpm: Number.isFinite(dpm) ? Math.round(Math.min(100, Math.max(0, dpm)) * 10) / 10 : 0,
+    industry: pick(r.industry, INDUSTRIES, DEFAULTS.industry),
   };
 }
 
 export function answersFromParams(p: URLSearchParams): Answers {
   return sanitizeAnswers({
     site: p.get("site") ?? "", motion: p.get("m"), stall: p.get("s"), spot: p.get("w"), size: p.get("n"),
-    cur: p.get("c"), deal: p.get("d"), dpm: p.get("k"),
+    cur: p.get("c"), deal: p.get("d"), dpm: p.get("k"), industry: p.get("ind"),
   });
+}
+
+/**
+ * What an ad's link can set before the questions: the currency (`?c=AED`) and
+ * the industry (`?ind=recruitment`). Only valid values come through.
+ */
+export function presetsFromParams(p: URLSearchParams): Partial<Answers> {
+  const out: Partial<Answers> = {};
+  const cur = p.get("c");
+  if (cur && (CURRENCY_LIST as string[]).includes(cur)) out.cur = cur as Currency;
+  const ind = p.get("ind");
+  if (ind && Object.prototype.hasOwnProperty.call(INDUSTRIES, ind)) out.industry = ind as Industry;
+  return out;
 }
 
 /**
@@ -336,7 +491,9 @@ export function completeAnswersFromParams(p: URLSearchParams): Answers | null {
 /* ── The question steps, in the order they're asked ────── */
 
 export type ChoiceKey = "motion" | "stall" | "spot" | "size";
-export type StepKey = ChoiceKey | "deal" | "site";
+export type StepKey = ChoiceKey | "deal" | "dpm";
+/** Everything the result lets them change: the questions, plus industry and company. */
+export type ChipKey = StepKey | "industry" | "site";
 
 export const STEPS: { key: StepKey; title: string; chip: string }[] = [
   { key: "motion", title: "How does your team mostly sell?", chip: "Sells" },
@@ -344,8 +501,21 @@ export const STEPS: { key: StepKey; title: string; chip: string }[] = [
   { key: "spot", title: "When a rep starts slipping, how long before their manager spots it?", chip: "Spotted after" },
   { key: "size", title: "How many reps does each manager look after?", chip: "Reps per manager" },
   { key: "deal", title: "Roughly what’s an average deal worth?", chip: "Deal size" },
-  { key: "site", title: "Last one: what’s the company called?", chip: "Company" },
+  { key: "dpm", title: "Last one: how many deals does a typical rep close a month?", chip: "Deals a month" },
 ];
+
+export const CHIPS: { key: ChipKey; title: string; chip: string }[] = [
+  ...STEPS,
+  { key: "industry", title: "What does your team sell into?", chip: "Industry" },
+  { key: "site", title: "What’s the company called?", chip: "Company" },
+];
+
+/** Deals a rep closes a month, as a band label where it matches one. */
+export function dpmLabel(a: Answers): string {
+  const band = DPM_BANDS.find((b) => b.value === a.dpm);
+  if (band) return band.label;
+  return `About ${a.dpm > 0 ? a.dpm : MOTIONS[a.motion].dpm}`;
+}
 
 export const OPTIONS: Record<ChoiceKey, Record<string, { label: string }>> = {
   motion: MOTIONS,
@@ -367,10 +537,11 @@ export function quarter(a: Answers) {
 export const WEEKS_PER_MONTH = 52 / 12;
 
 /**
- * Prices Sam's slip in the visitor's money. Arithmetic on their inputs only:
- * deals a rep closes a month × the share Sam's stall rate fell × deal size,
- * per week. It prices the weeks nobody noticed; it does not claim what the
- * plan wins back. Every assumption is shown on the page.
+ * What Sam's slip puts at risk, in the visitor's money. Arithmetic on their
+ * inputs only: deals a rep closes a month × the share Sam's stall rate fell ×
+ * deal size, per week. `today` (the headline) is the revenue at risk in the
+ * weeks before it's spotted. It never claims what spotting it sooner, or the
+ * plan, wins back. Every assumption is shown on the page.
  */
 export function slipCost(a: Answers) {
   const s = STALLS[a.stall];
@@ -413,7 +584,20 @@ export function answersToParams(a: Answers): URLSearchParams {
   p.set("c", a.cur);
   p.set("d", String(a.deal));
   if (a.dpm > 0) p.set("k", String(a.dpm));
+  if (a.industry !== "any") p.set("ind", a.industry);
   return p;
+}
+
+const PERSONAL_DOMAINS = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|mail|yandex)\./i;
+
+export function isPersonalEmail(email: string): boolean {
+  return PERSONAL_DOMAINS.test(email);
+}
+
+/** "sam@dune-freight.ae" → "dune-freight.ae", so a work email can name the company. Empty for personal addresses. */
+export function siteFromEmail(email: string): string {
+  const domain = email.trim().toLowerCase().split("@")[1] ?? "";
+  return domain && domain.includes(".") && !isPersonalEmail(email) ? domain.slice(0, 120) : "";
 }
 
 /**
@@ -465,8 +649,9 @@ export function buildTeam(a: Answers) {
     teamName: company ? `${company}’s team` : "your team",
     at: company || "your team",
     avatar: initials(company || "Your team"),
-    role: motion.role,
+    role: INDUSTRIES[a.industry].role || motion.role,
     activity: motion.activity,
+    scenario: scenarioFor(a),
     reps,
     spot,
     stall,
@@ -487,6 +672,7 @@ export function summarise(a: Answers): string {
     `Sells: ${MOTIONS[a.motion].label}`,
     `Deals stall: ${STALLS[a.stall].label}`,
     `A slipping rep is spotted after: ${SPOTS[a.spot].label}`,
+    a.industry !== "any" ? `Industry: ${INDUSTRIES[a.industry].label}` : null,
     `Reps per manager: ${SIZES[a.size].label}`,
     `Average deal: ${formatMoney(a.deal, a.cur)}`,
     `Deals a rep closes a month: ${a.dpm > 0 ? a.dpm : `${MOTIONS[a.motion].dpm} (default)`}`,

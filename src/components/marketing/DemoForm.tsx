@@ -14,14 +14,26 @@ export type DemoFormProps = {
   context?: string;
   /** Don't ask for the email again when `defaults.email` is already known. */
   hideKnownEmail?: boolean;
+  /** "challenge" turns it into the 14-day challenge application (same fields, same inbox). */
+  kind?: "demo" | "challenge";
+  /** Called once the request has gone through, e.g. to record a conversion. */
+  onSent?: () => void;
+};
+
+const COPY = {
+  demo: { heading: "Book your demo", submit: "Book a demo", done: "One of the team will email you within 24 hours to find a time." },
+  challenge: { heading: "Apply for the 14-day challenge", submit: "Apply for the challenge", done: "One of the team will email you within 24 hours to set up your challenge." },
 };
 
 /** The demo request form. Posts to /api/demo, which emails the lead to the team. */
-export default function DemoForm({ defaults, context, hideKnownEmail }: DemoFormProps = {}) {
+export default function DemoForm({ defaults, context, hideKnownEmail, kind = "demo", onSent }: DemoFormProps = {}) {
+  const copy = COPY[kind];
   const knownEmail = hideKnownEmail && defaults?.email ? defaults.email : "";
   const [form, setForm] = useState(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  /** Honeypot: hidden from people, so only a bot fills it in. */
+  const [hp, setHp] = useState("");
 
   const value = (field: Field) => (touched[field] ? form[field] : form[field] || defaults?.[field] || "");
 
@@ -38,10 +50,11 @@ export default function DemoForm({ defaults, context, hideKnownEmail }: DemoForm
       const res = await fetch("/api/demo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(context ? { ...lead, message: context } : lead),
+        body: JSON.stringify({ ...lead, ...(context ? { message: context } : {}), kind, hp }),
       });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       setStatus("sent");
+      onSent?.();
     } catch {
       setStatus("error");
     }
@@ -52,7 +65,7 @@ export default function DemoForm({ defaults, context, hideKnownEmail }: DemoForm
       <div className="form-card done" role="status">
         <span className="done-ic"><Icon.Check /></span>
         <h2>Thanks, we&apos;ll be in touch.</h2>
-        <p>One of the team will email you within 24 hours to find a time.</p>
+        <p>{copy.done}</p>
         <Link className="textlink" href="/product">See how the product works in the meantime</Link>
       </div>
     );
@@ -60,7 +73,11 @@ export default function DemoForm({ defaults, context, hideKnownEmail }: DemoForm
 
   return (
     <form className="form-card" onSubmit={handleSubmit}>
-      <h2>Book your demo</h2>
+      <h2>{copy.heading}</h2>
+      <div className="hp-field" aria-hidden="true">
+        <label htmlFor="hp-demo">Leave this empty</label>
+        <input id="hp-demo" name="hp" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
+      </div>
       {knownEmail ? (
         <div className="field">
           <label htmlFor="name">Name *</label>
@@ -107,7 +124,7 @@ export default function DemoForm({ defaults, context, hideKnownEmail }: DemoForm
         </div>
       </div>
       <button type="submit" className="btn btn-primary" disabled={status === "sending"}>
-        {status === "sending" ? "Sending…" : "Book a demo"}
+        {status === "sending" ? "Sending…" : copy.submit}
       </button>
       {status === "error" ? (
         <p className="form-note error" role="alert">

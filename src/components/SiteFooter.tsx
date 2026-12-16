@@ -42,13 +42,13 @@ const COLUMNS = [
   },
 ];
 
-/** The one footer, on every page. Own `.pl` wrapper: see SiteHeader. */
-export default function SiteFooter() {
+/** The one footer, on every page. Own `.pl` wrapper: see SiteHeader. `minimal`: legal links only (ad landing pages). */
+export default function SiteFooter({ minimal = false }: { minimal?: boolean }) {
   return (
     <div className="pl">
       <footer className="pl-foot">
         <div className="pl-shell">
-          <nav className="pl-foot-grid" aria-label="Footer">
+          {!minimal && <nav className="pl-foot-grid" aria-label="Footer">
             <div className="pl-foot-brand">
               <Image src="/praiseloop-logo-white.png" alt="PraiseLoop" width={86} height={34} style={{ height: 34, width: "auto" }} />
               <p>Every manager&apos;s hour should go where the revenue is.</p>
@@ -63,7 +63,7 @@ export default function SiteFooter() {
                 )}
               </div>
             ))}
-          </nav>
+          </nav>}
           <div className="pl-foot-base">
             <span>© 2026 PraiseLoop Ltd · Registered in England and Wales</span>
             <span className="pl-foot-legal">

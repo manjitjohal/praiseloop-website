@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardForm } from "@/lib/form-guard";
 
 /**
  * Demo-request handler.
@@ -34,6 +35,10 @@ type DemoLead = {
   crm?: string;
   csTool?: string;
   message?: string;
+  /** "challenge" when it's an application for the free 14-day challenge (from /see-your-team). */
+  kind?: string;
+  /** Honeypot; see guardForm. */
+  hp?: unknown;
 };
 
 const esc = (s: string) =>
@@ -47,7 +52,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const { name, firstName, lastName, email, company, jobTitle, team, teamSize, crm, csTool, message } = data || {};
+  const guard = guardForm(req, data, { route: "demo", perIp: 5 });
+  if (!guard.ok) {
+    if (guard.silent) return NextResponse.json({ ok: true });
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
+  const { name, firstName, lastName, email, company, jobTitle, team, teamSize, crm, csTool, message, kind } = data || {};
+  const isChallenge = kind === "challenge";
   // The form sends a single `name`; first/last are still accepted from older clients.
   const fullName = (name || `${firstName || ""} ${lastName || ""}`).trim();
 
@@ -79,7 +91,7 @@ export async function POST(req: Request) {
   const present = fields.filter(([, v]) => v && v.trim());
 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1a1a1a;line-height:1.5">
-      <h2 style="margin:0 0 16px;font-size:18px">New demo request</h2>
+      <h2 style="margin:0 0 16px;font-size:18px">${isChallenge ? "New 14-day challenge application" : "New demo request"}</h2>
       <table style="border-collapse:collapse">
         ${present
           .map(
@@ -102,7 +114,7 @@ export async function POST(req: Request) {
         from: FROM_EMAIL,
         to: [TO_EMAIL],
         reply_to: email,
-        subject: `New demo request · ${company} · ${teamSize} people · ${crm}`,
+        subject: `${isChallenge ? "14-day challenge application" : "New demo request"} · ${company} · ${teamSize} people · ${crm}`,
         html,
         text,
       }),
