@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { formatMoney } from "@/lib/roi";
 import { guardForm } from "@/lib/form-guard";
-import { PL_WEEKS, answersToParams, buildTeam, isPersonalEmail, quarter, sanitizeAnswers, slipCost, summarise } from "@/lib/see-your-team";
+import { PL_WEEKS, answersToParams, buildTeam, isPersonalEmail, quarter, sanitizeAnswers, slipCost, summarise, summaryPath } from "@/lib/see-your-team";
 
 /**
  * The /see-your-team email gate.
@@ -78,6 +78,10 @@ export async function POST(req: Request) {
   const page = `${origin}/see-your-team?${answersToParams(answers)}&pack=1`;
   const link = `${page}#pack`;
   const challengeLink = `${page}#challenge`;
+  const summaryLink = `${origin}${summaryPath(answers)}`;
+  const sc = s.script;
+  const say = (label: string, line: string) =>
+    `<p style="margin:10px 0 2px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#1B6B6B;font-weight:700">${label}</p><p style="margin:0">&ldquo;${esc(line)}&rdquo;</p>`;
   const whose = t.company ? `${esc(t.company)}’s` : "Your";
   const q = quarter(answers);
   const cost = slipCost(answers);
@@ -95,8 +99,14 @@ export async function POST(req: Request) {
     ${step(1, "What to check in your CRM")}
     <ul style="margin:0;padding-left:20px">${k.find.map((f) => `<li style="margin:0 0 6px">${esc(f)}</li>`).join("")}</ul>
 
-    ${step(2, "What to coach on: open the 1:1")}
-    <p style="margin:0">Start with something that’s going well, then ask: <b>&ldquo;${esc(s.question)}&rdquo;</b></p>
+    ${step(2, "What to coach on: the 1:1 script")}
+    ${say("Open with what’s working", sc.open)}
+    <p style="margin:10px 0 2px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#1B6B6B;font-weight:700">Then ask, and listen</p>
+    <p style="margin:0"><b>&ldquo;${esc(s.question)}&rdquo;</b></p>
+    <p style="margin:10px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#1B6B6B;font-weight:700">If you hear&hellip;</p>
+    ${sc.objections.map(([said, reply]) => `<p style="margin:0 0 8px;padding:10px 12px;background:#F4F4F3;border-radius:10px"><b>&ldquo;${esc(said)}&rdquo;</b><br>&ldquo;${esc(reply)}&rdquo;</p>`).join("")}
+    ${say("Agree one habit", sc.agree)}
+    ${say("Set the review", sc.close)}
 
     ${step(3, "Agree one habit, for 14 days")}
     <p style="margin:0 0 6px;padding:12px 14px;background:#E8F0F0;border-radius:10px"><b>${esc(k.habit)}</b></p>
@@ -124,6 +134,7 @@ export async function POST(req: Request) {
       ${button(challengeLink, "Apply for the 14-day challenge", "#C94B15")}
       ${button(link, "Open your full page", "#1B6B6B")}
     </div>
+    <p style="margin:8px 0 0;font-size:14px">Forwarding this to your head of sales? <a href="${summaryLink}" style="color:#1B6B6B;font-weight:700">Here’s a one-page summary</a> to print or save as a PDF.</p>
     <p style="margin:12px 0 0;font-size:13px;color:#64707E">Rather see it first? Reply to this email and we’ll book 20 minutes.</p>
     <p style="margin:16px 0 0;font-size:12px;color:#64707E">Illustrative: Sam and his numbers are made up. The money is worked out from the figures you gave.</p>
   </div>`;
@@ -135,12 +146,18 @@ export async function POST(req: Request) {
     "1. What to check in your CRM",
     ...k.find.map((f) => `- ${f}`),
     "",
-    `2. What to coach on: start the 1:1 with something that’s going well, then ask "${s.question}"`,
+    "2. What to coach on: the 1:1 script",
+    `Open with what’s working: "${sc.open}"`,
+    `Then ask, and listen: "${s.question}"`,
+    "If you hear...",
+    ...sc.objections.map(([said, reply]) => `- "${said}" Say: "${reply}"`),
+    `Agree one habit: "${sc.agree}"`,
+    `Set the review: "${sc.close}"`,
     "",
     `3. Agree one habit, for 14 days: ${k.habit}`,
     `Every working day, note it: ${k.track}`,
     "",
-    `4. How to measure improvement: ${k.behaviour}, then ${k.outcome}. Early signal after two weeks, a verdict at three.`,
+    `4. How to measure improvement. The habit: ${k.behaviour}. The number it should move: ${k.outcome}. Early signal after two weeks, a verdict at three.`,
     "",
     `Revenue at risk (based on your answers and example performance data): about ${money(cost.weekly)} exposed each week it goes unnoticed; ${money(cost.today)} at risk before it’s spotted ${t.spot.how}.`,
     q.back > 0 ? `Flagged in the PraiseLoop brief by week ${PL_WEEKS}: ${weeks(q.back)} sooner.` : "",
@@ -149,6 +166,7 @@ export async function POST(req: Request) {
     "",
     `Try it with a real salesperson, free for 14 days: ${challengeLink}`,
     `Open your full page: ${link}`,
+    `One-page summary for your head of sales: ${summaryLink}`,
     "Rather see it first? Reply to this email and we’ll book 20 minutes.",
   ].filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n");
 

@@ -292,6 +292,8 @@
 .pl .syt-peek-step .syt-sk{display:block;height:8px;margin-top:6px}
 .pl .syt-peek-step.is-locked{opacity:.75}
 .pl .syt-peek-step.is-locked .n{background:var(--line-strong);color:var(--ink-2)}
+.pl .syt-peek-step .n .ico{width:13px;height:13px;stroke-width:2.4}
+.pl .syt-full-head .actions .btn .ico{width:17px;height:17px}
 .pl .syt-peek-lock{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--peach);font-size:13px;font-weight:700;color:var(--orange-ink)}
 .pl .syt-peek-lock .ico{width:14px;height:14px;stroke-width:2.4}
 
@@ -314,6 +316,15 @@
 .pl .syt-kit-steps ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 .pl .syt-kit-steps p.syt-kit-q{font-size:19px;font-weight:700;line-height:1.4;color:var(--ink)}
 .pl .syt-kit-steps p.syt-kit-habit{padding:12px 14px;border-radius:12px;background:var(--mint);font-weight:700;color:var(--teal-dark)}
+/* the 1:1 script: what the manager says, the likely pushback, and the answers */
+.pl .syt-script{display:flex;flex-direction:column;gap:14px;margin-top:4px}
+.pl .syt-script-step{display:flex;flex-direction:column;gap:4px}
+.pl .syt-script-k{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--teal)}
+.pl .syt-kit-steps p.syt-script-say{font-size:16px;line-height:1.5;color:var(--ink)}
+.pl .syt-objections{margin:2px 0 0;display:flex;flex-direction:column;gap:8px}
+.pl .syt-objections div{padding:10px 12px;border-radius:12px;background:var(--warm)}
+.pl .syt-objections dt{font-size:15px;font-weight:700;color:var(--ink-2)}
+.pl .syt-objections dd{margin:4px 0 0;font-size:15px;line-height:1.5;color:var(--teal-dark)}
 .pl .syt-tracker{margin-top:10px;display:flex;flex-direction:column;gap:6px}
 .pl .syt-tracker-row{display:grid;grid-template-columns:64px repeat(5,minmax(0,1fr));gap:6px;align-items:center}
 .pl .syt-tracker-row .wk{font-size:12.5px;font-weight:700;color:var(--muted)}

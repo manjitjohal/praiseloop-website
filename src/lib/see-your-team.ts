@@ -125,6 +125,11 @@ type StallContent = {
   talkPl: [speaker: "M" | "S", line: string][];
   /** The gated kit: find it in the CRM, run the habit for two weeks, measure it. */
   kit: { find: string[]; habit: string; track: string; behaviour: string; outcome: string };
+  /**
+   * The gated 1:1 script, in the manager's words: open on what's working, ask
+   * `question`, answer the likely pushback, agree the habit, set the review.
+   */
+  script: { open: string; objections: [said: string, reply: string][]; agree: string; close: string };
 };
 
 export const STALLS: Record<Stall, StallContent> = {
@@ -173,6 +178,16 @@ export const STALLS: Record<Stall, StallContent> = {
       behaviour: "Replies answered the same day",
       outcome: "First meetings booked a fortnight, against the rep’s own last eight weeks",
     },
+    script: {
+      open: "Your outreach is landing. People are replying to you, and that’s the hard part done.",
+      objections: [
+        ["I batch replies so I can focus on calls.", "Keep the focus time. Just clear replies before it starts, the same day they arrive. A reply that waits a day goes cold."],
+        ["The replies just aren’t good leads.", "Some won’t be. Let’s answer them all quickly for two weeks and see which turn into meetings. Then we’ll know."],
+        ["I haven’t got time to offer times in every reply.", "Use the same two slots each day. It takes ten seconds and saves the back and forth."],
+      ],
+      agree: "For the next two weeks, answer every reply the same day, with two times to meet in the first message. Tick it off each day, and we’ll look at the tracker together on Friday.",
+      close: "In two weeks we’ll look at two numbers: replies answered the same day, and first meetings booked against your own normal.",
+    },
   },
   qualify: {
     label: "First meeting to opportunity",
@@ -218,6 +233,16 @@ export const STALLS: Record<Stall, StallContent> = {
       track: "Each first call: timeline asked and next meeting booked? Yes or no.",
       behaviour: "First calls where timeline and decision-makers came up",
       outcome: "First meetings becoming opportunities, against the rep’s own last eight weeks",
+    },
+    script: {
+      open: "You’re getting in front of the right people. The diary is full of first meetings.",
+      objections: [
+        ["I don’t want to push on a first call.", "Asking when they want it in place isn’t pushing. It helps them think it through, and it tells you whether it’s real."],
+        ["They don’t know their timeline yet.", "Then ask who else would be involved in deciding. Either answer helps, and booking the next meeting keeps it moving."],
+        ["The leads are poor.", "Maybe. If we ask about timing on every call for two weeks, we’ll know which ones are poor and which ones we’re losing."],
+      ],
+      agree: "For two weeks, on every first call, ask when they want to decide and who else is involved, and book the next meeting before you hang up. Note it after each call: yes or no.",
+      close: "In two weeks we’ll check how often timeline came up, then how many first meetings became opportunities against your own last eight weeks.",
     },
   },
   proposal: {
@@ -265,6 +290,16 @@ export const STALLS: Record<Stall, StallContent> = {
       behaviour: "Proposals with a decision call booked",
       outcome: "Proposals closed, against the rep’s own last eight weeks",
     },
+    script: {
+      open: "Your proposals go out fast, and they’re good. Buyers are getting what they asked for.",
+      objections: [
+        ["They said they’d come back to me.", "They probably mean it. Booking the call before you hang up just puts a date on it, so it doesn’t drift."],
+        ["Budgets are tight at the moment.", "Then the decision call is where you’ll hear that, early enough to do something about it."],
+        ["I don’t want to look pushy.", "Asking when you can go through it together is service, not pressure. Most buyers want the help."],
+      ],
+      agree: "For two weeks, on every proposal, book the decision call before you hang up. Tick it off for each proposal, and we’ll look at it together on Friday.",
+      close: "In two weeks we’ll look at how many proposals had a decision call booked, then at your close rate against your own last eight weeks.",
+    },
   },
   nextstep: {
     label: "Deals drifting, no next step",
@@ -310,6 +345,16 @@ export const STALLS: Record<Stall, StallContent> = {
       track: "Each call: ended with a dated next step? Yes or no.",
       behaviour: "Calls ending with a dated next step",
       outcome: "Open deals with a dated next step, against the rep’s own last eight weeks",
+    },
+    script: {
+      open: "Your buyers are still talking to you. The pipeline is full of live conversations.",
+      objections: [
+        ["They said they’d get back to me.", "Let’s give that a date. Offering to call on Thursday turns a maybe into a next step."],
+        ["Everyone’s busy at the moment.", "All the more reason to get a time in their diary before you hang up."],
+        ["Some of these are long-cycle deals.", "Long cycles still need a next step. It can be small, as long as it has a date."],
+      ],
+      agree: "For two weeks, end every call with one agreed next step and a date in the diary. Note it after each call: yes or no.",
+      close: "In two weeks we’ll look at how many calls ended with a dated next step, then how many open deals have one against your own normal.",
     },
   },
 };
@@ -586,6 +631,11 @@ export function answersToParams(a: Answers): URLSearchParams {
   if (a.dpm > 0) p.set("k", String(a.dpm));
   if (a.industry !== "any") p.set("ind", a.industry);
   return p;
+}
+
+/** The printable one-page summary for their answers (to forward to a head of sales). */
+export function summaryPath(a: Answers): string {
+  return `/see-your-team/summary?${answersToParams(a)}`;
 }
 
 const PERSONAL_DOMAINS = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|mail|yandex)\./i;
