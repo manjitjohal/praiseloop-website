@@ -1110,7 +1110,7 @@ function Outcome({ t, play = 0 }: { t: Team; play?: number }) {
         <line x1="30" y1="148" x2="470" y2="148" className="c-axis" />
         <text x="40" y="164" className="c-tick">His normal</text>
         <text x={x(5)} y="164" textAnchor="middle" className="c-tick">Flagged</text>
-        <text x={x(7)} y="164" textAnchor="middle" className="c-tick">Day 14</text>
+        <text x={x(7) + 4} y="164" textAnchor="end" className="c-tick">Day 14</text>
         <text x={x(8)} y="164" textAnchor="end" className="c-tick">Day 21</text>
       </svg>
       <p className="syt-outcome-foot"><Icon.Check /> {MEASURE_SAY} <span className="muted">Illustrative outcome.</span></p>

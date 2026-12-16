@@ -520,6 +520,10 @@
   .pl .syt-drop-nums{flex-wrap:nowrap;gap:10px}
   .pl .syt-drop-nums span{min-width:0}
   .pl .syt-outcome{padding:14px}
+  /* the chart scales to about half size on a phone; its words shouldn't */
+  .pl .syt-chart .c-lab,.pl .syt-chart .c-tick{font-size:15px}
+  .pl .syt-chart .c-val{font-size:19px}
+  .pl .syt-chart .c-tag{font-size:13px}
   /* before and after under each measure, not squeezed beside it */
   .pl .syt-ba thead{display:none}
   .pl .syt-ba tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line-soft)}
