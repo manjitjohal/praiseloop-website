@@ -1,0 +1,58 @@
+/* /see-your-team/summary: one A4 page to forward. On screen it sits on a warm
+   background like a sheet of paper; in print it fills the page with nothing
+   else around it. Tokens come from the .pl block in site.css. */
+
+.pl.sys-page{min-height:100vh;background:var(--warm);padding:24px 16px 64px}
+.pl .sys-bar{max-width:794px;margin:0 auto 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pl .sys-bar .btn{min-height:46px;font-size:15.5px;cursor:pointer}
+.pl .sys-bar .btn .ico{width:18px;height:18px}
+
+.pl .sys-sheet{max-width:794px;margin:0 auto;background:var(--bg);border-radius:12px;box-shadow:var(--shadow-card);padding:40px 44px;display:flex;flex-direction:column;gap:22px;color:var(--ink)}
+.pl .sys-empty{align-items:flex-start;gap:14px}
+.pl .sys-empty h1{font-size:28px}
+.pl .sys-empty p{color:var(--muted)}
+
+.pl .sys-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:2px solid var(--teal-dark)}
+.pl .sys-head-r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.pl .sys-eyebrow{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--teal)}
+.pl .sys-date{font-size:12.5px;color:var(--muted)}
+
+.pl .sys-hero{display:flex;flex-direction:column;gap:6px}
+.pl .sys-big{font-size:56px;font-weight:800;letter-spacing:-0.04em;line-height:1;color:var(--behind);font-variant-numeric:tabular-nums}
+.pl .sys-big-say{font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-0.01em;max-width:600px}
+.pl .sys-muted{margin-top:6px;font-size:15px;line-height:1.5;color:var(--ink-2)}
+.pl .sys-small{font-size:12.5px;line-height:1.5;color:var(--muted)}
+
+.pl .sys-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pl .sys-card{display:flex;flex-direction:column;gap:6px;padding:18px 20px;border:1px solid var(--line);border-radius:12px}
+.pl .sys-card h2,.pl .sys-next h2{font-size:16px;line-height:1.3;margin-bottom:4px}
+.pl .sys-card p,.pl .sys-steps li{font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.pl .sys-card b{color:var(--ink)}
+.pl .sys-k{margin-top:6px;font-size:11px !important;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted) !important}
+.pl .sys-scenario{padding:10px 12px;border-radius:10px;background:var(--mint)}
+.pl .sys-scenario span{font-weight:700;color:var(--teal-dark)}
+.pl .sys-fix{padding:10px 12px;border-radius:10px;background:var(--teal-dark);color:var(--on-dark) !important;font-weight:700}
+.pl .sys-steps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px}
+
+.pl .sys-next{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:18px 20px;border-radius:12px;background:var(--peach)}
+.pl .sys-next p{font-size:13.5px;line-height:1.5;color:var(--ink-2);max-width:520px}
+.pl .sys-url{font-size:14px;font-weight:800;color:var(--orange-ink);white-space:nowrap}
+.pl .sys-foot{font-size:11.5px;line-height:1.5;color:var(--muted);padding-top:12px;border-top:1px solid var(--line)}
+
+@media (max-width:640px){
+  .pl .sys-sheet{padding:24px 20px}
+  .pl .sys-cols{grid-template-columns:minmax(0,1fr)}
+  .pl .sys-next{flex-direction:column;align-items:flex-start}
+  .pl .sys-big{font-size:44px}
+}
+
+@media print{
+  @page{size:A4;margin:12mm}
+  .cookie-banner,.pl .sys-bar{display:none !important}
+  .pl.sys-page{background:#FFFFFF;padding:0;min-height:0}
+  .pl .sys-sheet{max-width:none;box-shadow:none;border-radius:0;padding:0;gap:16px}
+  .pl .sys-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pl .sys-next{flex-direction:row;align-items:flex-end}
+  .pl .sys-scenario,.pl .sys-fix,.pl .sys-next{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pl .sys-big{font-size:48px}
+}

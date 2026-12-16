@@ -16,8 +16,8 @@ export type DemoFormProps = {
   hideKnownEmail?: boolean;
   /** "challenge" turns it into the 14-day challenge application (same fields, same inbox). */
   kind?: "demo" | "challenge";
-  /** Called once the request has gone through, e.g. to record a conversion. */
-  onSent?: () => void;
+  /** Called once the request has gone through, with what was sent, e.g. to record a conversion. */
+  onSent?: (lead: Record<Field, string>) => void;
 };
 
 const COPY = {
@@ -45,7 +45,7 @@ export default function DemoForm({ defaults, context, hideKnownEmail, kind = "de
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatus("sending");
-    const lead = Object.fromEntries((Object.keys(EMPTY) as Field[]).map((f) => [f, value(f)]));
+    const lead = Object.fromEntries((Object.keys(EMPTY) as Field[]).map((f) => [f, value(f)])) as Record<Field, string>;
     try {
       const res = await fetch("/api/demo", {
         method: "POST",
@@ -54,7 +54,7 @@ export default function DemoForm({ defaults, context, hideKnownEmail, kind = "de
       });
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       setStatus("sent");
-      onSent?.();
+      onSent?.(lead);
     } catch {
       setStatus("error");
     }

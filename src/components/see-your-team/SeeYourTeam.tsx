@@ -59,6 +59,7 @@ import {
   siteFromEmail,
   slipCost,
   summarise,
+  summaryPath,
   type Answers,
   type ChipKey,
   type ChoiceKey,
@@ -84,6 +85,35 @@ const track = (event: string, props?: Record<string, unknown>) => {
     /* analytics never breaks the page */
   }
 };
+
+/**
+ * Ties this visitor's PostHog history (their answers, what they opened) to
+ * their email once they give it, so a lead can be looked up by who they are.
+ * Only runs where PostHog is running, which means they accepted cookies. The
+ * email never goes to the dataLayer.
+ */
+const identify = (email: string, props: Record<string, unknown>) => {
+  const id = email.trim().toLowerCase();
+  if (!id || !posthog.__loaded) return;
+  try {
+    posthog.identify(id, { email: id, ...props });
+  } catch {
+    /* analytics never breaks the page */
+  }
+};
+
+/** What we know about them from their answers, as PostHog person properties. */
+const personProps = (a: Answers) => ({
+  company: companyFromSite(a.site) || undefined,
+  syt_motion: a.motion,
+  syt_stall: a.stall,
+  syt_spot: a.spot,
+  syt_size: a.size,
+  syt_industry: a.industry,
+  syt_currency: a.cur,
+  syt_deal: a.deal,
+  syt_deals_a_month: slipCost(a).dpm,
+});
 
 const noopSubscribe = () => () => {};
 const readSearch = () => window.location.search;
@@ -288,6 +318,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
     } catch {
       /* private mode: it still opens for this visit */
     }
+    identify(email, { ...personProps(next), personal_email: isPersonalEmail(email) });
     track("syt_pack_requested", {
       campaign, delivered, personal: isPersonalEmail(email), motion: next.motion, stall: next.stall, spot: next.spot, size: next.size, cur: next.cur, industry: next.industry,
     });
@@ -453,6 +484,7 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
                   {delivery === "failed" && <p className="syt-flag">We couldn&rsquo;t email it just now. Copy the link instead, or write to <a className="textlink" href="mailto:hello@praiseloop.com">hello@praiseloop.com</a>.</p>}
                 </div>
                 <div className="actions">
+                  <a className="btn btn-ghost" href={summaryPath(a)} target="_blank" rel="noopener" onClick={() => track("syt_summary_opened")}><Icon.File /> One-page summary</a>
                   <button type="button" className="btn btn-ghost" onClick={copyLink}>{copied ? <><Icon.Check /> Link copied</> : <><Icon.Link /> Copy link</>}</button>
                   <a className="btn btn-primary" href="#challenge" onClick={(e) => { e.preventDefault(); scrollToId("challenge"); }}>Try it with a real rep <Icon.Arrow /></a>
                 </div>
@@ -497,7 +529,10 @@ export default function SeeYourTeam({ campaign = false }: { campaign?: boolean }
           defaults: { company: t.company, email: sentTo },
           hideKnownEmail: true,
           context: `${formKind === "challenge" ? "14-day challenge" : "Demo"}, from See your team · ${summarise(a)}`,
-          onSent: () => track(formKind === "challenge" ? "syt_challenge_applied" : "syt_demo_requested", { campaign, unlocked, industry: a.industry }),
+          onSent: (lead) => {
+            identify(lead.email || sentTo, { ...personProps(a), name: lead.name || undefined, company: lead.company || personProps(a).company, team_size: lead.teamSize || undefined, crm: lead.crm || undefined });
+            track(formKind === "challenge" ? "syt_challenge_applied" : "syt_demo_requested", { campaign, unlocked, industry: a.industry, crm: lead.crm });
+          },
         }}
       />
     </>
@@ -1090,8 +1125,9 @@ function Gate({ t, sending, onUnlock }: { t: Team; sending: boolean; onUnlock: (
         <p className="lede">A practical plan to help your team {t.stall.goal}.</p>
         <ul className="syt-ticks">
           <li><Icon.Check />What to check in your CRM</li>
-          <li><Icon.Check />What to coach your rep on</li>
+          <li><Icon.Check />A 1:1 script: what to say, and answers to the pushback</li>
           <li><Icon.Check />How to measure improvement</li>
+          <li><Icon.Check />A one-page summary to forward to your head of sales</li>
         </ul>
         <form className="syt-form" onSubmit={(e) => { e.preventDefault(); onUnlock(email.trim(), hp); }}>
           <div className="hp-field" aria-hidden="true">
@@ -1116,7 +1152,7 @@ function Gate({ t, sending, onUnlock }: { t: Team; sending: boolean; onUnlock: (
         </div>
         <div className="syt-peek-step is-locked">
           <span className="n">2</span>
-          <div><b>What to coach on</b><Sk w="88%" /><Sk w="64%" /></div>
+          <div><b>The 1:1 script, with answers to the pushback</b><Sk w="88%" /><Sk w="64%" /></div>
         </div>
         <div className="syt-peek-step is-locked">
           <span className="n">3</span>
@@ -1125,6 +1161,10 @@ function Gate({ t, sending, onUnlock }: { t: Team; sending: boolean; onUnlock: (
         <div className="syt-peek-step is-locked">
           <span className="n">4</span>
           <div><b>How to measure improvement</b><Sk w="72%" /></div>
+        </div>
+        <div className="syt-peek-step is-locked">
+          <span className="n"><Icon.File /></span>
+          <div><b>A one-page summary for your head of sales</b><Sk w="60%" /></div>
         </div>
         <span className="syt-peek-lock"><Icon.Lock /> Unlocks with your email</span>
       </div>
@@ -1177,6 +1217,42 @@ function FullBrief({ t, tab, setTab }: { t: Team; tab: TabId; setTab: (id: TabId
   );
 }
 
+/** The manager's 1:1, line by line: open, ask, the likely pushback, agree, review. */
+function Script1to1({ t }: { t: Team }) {
+  const sc = t.stall.script;
+  return (
+    <div className="syt-script">
+      <div className="syt-script-step">
+        <span className="syt-script-k">Open with what&rsquo;s working</span>
+        <p className="syt-script-say">&ldquo;{sc.open}&rdquo;</p>
+      </div>
+      <div className="syt-script-step">
+        <span className="syt-script-k">Then ask, and listen</span>
+        <p className="syt-kit-q">&ldquo;{t.stall.question}&rdquo;</p>
+      </div>
+      <div className="syt-script-step">
+        <span className="syt-script-k">If you hear&hellip;</span>
+        <dl className="syt-objections">
+          {sc.objections.map(([said, reply]) => (
+            <div key={said}>
+              <dt>&ldquo;{said}&rdquo;</dt>
+              <dd>&ldquo;{reply}&rdquo;</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="syt-script-step">
+        <span className="syt-script-k">Agree one habit</span>
+        <p className="syt-script-say">&ldquo;{sc.agree}&rdquo;</p>
+      </div>
+      <div className="syt-script-step">
+        <span className="syt-script-k">Set the review</span>
+        <p className="syt-script-say">&ldquo;{sc.close}&rdquo;</p>
+      </div>
+    </div>
+  );
+}
+
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
 function KitTab({ t }: { t: Team }) {
@@ -1198,9 +1274,8 @@ function KitTab({ t }: { t: Team }) {
         <li>
           <span className="n" aria-hidden="true">2</span>
           <div>
-            <h4>What to coach on: open the 1:1</h4>
-            <p>Start with something that&rsquo;s going well, then ask:</p>
-            <p className="syt-kit-q">&ldquo;{t.stall.question}&rdquo;</p>
+            <h4>What to coach on: the 1:1 script</h4>
+            <Script1to1 t={t} />
           </div>
         </li>
         <li>
