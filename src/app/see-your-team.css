@@ -411,8 +411,8 @@
 .pl .syt-chart .c-tick{font-size:10.5px;fill:var(--muted)}
 @keyframes sytDraw{to{stroke-dashoffset:0}}
 @keyframes sytFade{to{opacity:1}}
-.pl .syt-outcome-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--teal-dark)}
-.pl .syt-outcome-foot .ico{width:15px;height:15px;stroke-width:2.6}
+.pl .syt-outcome-foot{font-size:13.5px;line-height:1.5;font-weight:600;color:var(--teal-dark)}
+.pl .syt-outcome-foot .ico{display:inline-block;width:15px;height:15px;margin-right:6px;vertical-align:-2px;stroke-width:2.6}
 .pl .syt-outcome-foot .muted{font-weight:500;color:var(--muted)}
 
 /* ── the gate: the 14-day coaching plan ───────────────── */
