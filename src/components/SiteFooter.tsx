@@ -46,7 +46,7 @@ const COLUMNS = [
 export default function SiteFooter({ minimal = false }: { minimal?: boolean }) {
   return (
     <div className="pl">
-      <footer className="pl-foot">
+      <footer className={`pl-foot${minimal ? " is-min" : ""}`}>
         <div className="pl-shell">
           {!minimal && <nav className="pl-foot-grid" aria-label="Footer">
             <div className="pl-foot-brand">
